@@ -439,14 +439,14 @@ each of them:
 
 | Key | Meaning | The game's | Range |
 |---|---|---|---|
-| `stats` | the most ATK and DEF a monster has, with its equips, terrain and guardian star | 9999 | 0-32767 |
-| `attack`, `defense` | the same for one of the two (after `stats`) | 9999 | 0-32767 |
-| `life_points` | a number: both sides' LP at the start of a duel against the CPU; or an object of the keys below | 8000 | 1-32767 |
-| `life_points` `start` | both sides' start | 8000 | 1-32767 |
-| `life_points` `player`, `opponent` | one side's start (after `start`) | 8000 | 1-32767 |
-| `life_points` `max` | how far healing (the recovery cards) takes LP; a side that starts past it keeps its LP and is not healed | the side's start | 1-32767 |
-| `life_points` `duelists` | an object of duelists (their names as in `drops`, or `"all"`) and a number, that duelist's own LP, or `{"player": n, "opponent": n}`: the LP each side starts with against that duelist, before `player`, `opponent` and `start` | | 1-32767 |
-| `two_player` | the two-player duel's LP choice: `start` (where both begin), `max` (the most to pick) and `step` (each press) | 8000, 8000, 500 | 1-32767 |
+| `stats` | the most ATK and DEF a monster has, with its equips, terrain and guardian star | 9999 | 0-65535 |
+| `attack`, `defense` | the same for one of the two (after `stats`) | 9999 | 0-65535 |
+| `life_points` | a number: both sides' LP at the start of a duel against the CPU; or an object of the keys below | 8000 | 1-65535 |
+| `life_points` `start` | both sides' start | 8000 | 1-65535 |
+| `life_points` `player`, `opponent` | one side's start (after `start`) | 8000 | 1-65535 |
+| `life_points` `max` | how far healing (the recovery cards) takes LP; a side that starts past it keeps its LP and is not healed | the side's start | 1-65535 |
+| `life_points` `duelists` | an object of duelists (their names as in `drops`, or `"all"`) and a number, that duelist's own LP, or `{"player": n, "opponent": n}`: the LP each side starts with against that duelist, before `player`, `opponent` and `start` | | 1-65535 |
+| `two_player` | the two-player duel's LP choice: `start` (where both begin), `max` (the most to pick) and `step` (each press) | 8000, 8000, 500 | 1-65535 |
 | `starchips` | the most starchips the save holds, from a duel's prize, a full chest or Game > Cheats | 999999 | 0-99999999 |
 | `chest` | the copies of a card the chest keeps (the same as `chest_overflow`'s `limit`) | 250 | 1-255 |
 | `free_duel_record` | the most wins, and losses, a Free Duel opponent's record counts | 999 | 1-32767 |
@@ -462,18 +462,42 @@ than cut it back. Game > Cheats > Starting LP, when set to
 anything but the console's 8000, still comes first.
 
 **What the numbers are kept in.** ATK, DEF and LP are 16-bit numbers in the
-duel's own records (`DuelCardRecord`, `AiActiveCard`, `DuelSideState`), so
-32767 is as high as they go; the chest is a byte a card in the memory
-card's save (255), and the records are 16-bit numbers in the save. A value
-past that is noted in the Mods window and held at the most the game keeps,
-never cut short without a word. Going further would mean widening those
-records, which the whole duel, the AI and the save format read at fixed
-offsets: not a table change. A card's own printed ATK and DEF are nine bits
-of tens in the card table (0 to 5110; `cards` notes a value past that, or
-one between tens): the limits raise what a monster reaches with bonuses,
-equips, fusions into it and the terrain, not what it is printed with. Every
-bonus a mod sets (`equips`, `equip_bonus_default`, `terrain_bonus`) may be
-up to 32767 either way; the cap decides what the sum comes to.
+duel's own records (`DuelCardRecord`, `AiActiveCard`, `DuelSideState`, and
+the battle close-ups' `DuelEffectResourceRecord`). The game clamps each at
+zero and never keeps one below it, so the PC build reads those halfwords as
+unsigned (`STAT16` and `LP16` in `src/types.h`; the console build keeps its
+`s16`): 65535 is as high as they go, with the same size, layout and offsets,
+so save states, mods and the interpreted overlays see the records they
+always did. The bonuses beside them (`stat_modifier`, `terrain_modifier`)
+stay signed, so every bonus a mod sets (`equips`, `equip_bonus_default`,
+`terrain_bonus`) may be up to 32767 either way; the cap decides what the sum
+comes to, and a Reverse Trap or Spellbinding Circle stops a bonus at -32767
+rather than wrap it. The chest is a byte a card in the memory card's save
+(255), and the Free Duel records are signed 16-bit numbers in the save
+(32767). A value past these is noted in the Mods window and held at the most
+the game keeps, never cut short without a word. A card's own printed ATK and
+DEF are nine bits of tens in the card table (0 to 5110; `cards` notes a
+value past that, or one between tens): the limits raise what a monster
+reaches with bonuses, equips, fusions into it and the terrain, not what it
+is printed with.
+
+Past 32767 the game's own code needs a few changes, all under `MEMORIES_PC`:
+DEF out of `Duel_CalcCardStats`' packed word is taken unsigned (the battle's
+DEF, the close-ups, the card bar, the AI's snapshot); the close-up setup asks
+for a card's printed stats only on the caller's -1, not on any value past
+32767; life points lowered by damage are not zeroed for looking negative;
+the rank's remaining LP past 32766 takes its rule's last row (the disc's
+lookup would walk off the table); and the AI's best-attack margin is held at
+65535. The one number the interpreted overlays get is the battle damage, in
+the damage effect's request, a signed halfword whose sign picks the colour:
+past 32767 the request carries 32767 with the damage's sign and the
+interpreter hands the whole value to the one load that draws it
+(`Memories_MipsWideDamage`, `src/pc/guest/mips.c`); while that number is
+drawn, the sixteen `sll`/`sra` 16 instructions of the bank's number routines
+keep the whole value, so all five digits show (the routines count digits from
+a signed halfword, which past 55535 came out short). The battle takes the
+whole damage back from `gDuel_awBattleDamage`, whose halfword keeps its low
+16 bits while the side that lost gives the sign.
 
 **On screen.** Nothing moves while every number fits in the digits the game
 gives it. Past them:
@@ -518,7 +542,7 @@ no mod sets it, so without one nothing changes:
 |---|---|---|---|
 | `deck_copies` | the copies of a card Build Deck lets into the deck (the count turns red there); an Exodia piece stays one, and the CPU's decks keep three | 3 | 1-40 |
 | `swords_turns` | the opponent's turns Swords of Revealing Light stops their attacks for (the field's card bar counts them down) | 3 | 1-9 |
-| `crush_card` | Crush Card destroys the opponent's monsters with this ATK or more | 1500 | 0-32767 |
+| `crush_card` | Crush Card destroys the opponent's monsters with this ATK or more | 1500 | 0-65535 |
 | `spellbinding_circle` | what Spellbinding Circle takes off each of the opponent's monsters' ATK and DEF (and shows) | 500 | 0-9999 |
 | `shadow_spell` | the same for Shadow Spell | 1000 | 0-9999 |
 | `rank_score` `start` | the rank score both sides start the sum at: 50 and up ends POW, below it TEC, ten points a letter | 50 | 0-99 |
@@ -700,7 +724,7 @@ once the rules are read. The functions that read each table ask it first:
 | `Main_RunPasswordMenu` (`main_run_password_menu.c`) | price and password table, `0x801A8000` | `Tables_PasswordShop` for each card once the table is loaded, written into it; then `Tables_CheckPasswords` once a run |
 | `Duel_CalcCardStats`, `Duel_CalcBattleAttack`/`Defense`, `Duel_GetBaseCardStat` | the 9999 cap | `Tables_StatCap` |
 | `AiScript_FindWeakest` (`ai_script_combo.c`), `AiScript_FindKiller` | the 9999 starting bar | `Tables_StatCap`, `Tables_StatCapEither` |
-| `DuelScene_UpdateCardPlacement` | an equip's room, twice the cap | `Tables_StatCapEither`, at most 32767 |
+| `DuelScene_UpdateCardPlacement` | an equip's room, twice the cap | `Tables_StatCapEither`, at most 32767 (the signed bonus) |
 | `Duel_InitSideStates` (`duel_state_init.c`) | 8000 LP, healing up to the start | `Tables_StartingLifePoints`, `Tables_MaxLifePoints` |
 | `DuelEffect_ApplyLifePointRecovery` (`duel_card_effects.c`) | the heal, a 16-bit sum | added in 32 bits, never past the cap nor down to it |
 | `Main_RunTwoPlayerDuelSetup`, the setup screen (`overlays/main_menu/value_setup.c`) | 8000, by 500 | `Tables_TwoPlayerLifePoints` |
