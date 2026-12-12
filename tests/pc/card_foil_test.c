@@ -79,6 +79,18 @@ int main(void)
     CHECK(n == m && n > 0, "same quads");
     for (i = 0; i < m; i++) CHECK(lit(&b[i]) == 0, "faded out: quad %d still lit", i);
 
+    /* The same card elsewhere, half off the screen's left: the same colours, moved with it. */
+    {
+        CardFoilRect card_left = {card.x - 100, card.y, card.w, card.h}, art_left = {art.x - 100, art.y, art.w, art.h};
+        n = CardFoil_Quads(CARD_FINISH_ROYAL, &card, &art, 40, 128, a, CARD_FOIL_MAX);
+        m = CardFoil_Quads(CARD_FINISH_ROYAL, &card_left, &art_left, 40, 128, b, CARD_FOIL_MAX);
+        CHECK(n == m && n > 48, "moved: %d quads, not %d", m, n);
+        for (i = 0; i < n && i < m; i++) {
+            CHECK(a[i].x[0] == b[i].x[0] + 100 && !memcmp(a[i].r, b[i].r, 4) && !memcmp(a[i].g, b[i].g, 4) &&
+                      !memcmp(a[i].b, b[i].b, 4), "moved: quad %d is another colour", i);
+        }
+    }
+
     /* Room for fewer quads than it makes: it stops at the room. */
     CHECK(CardFoil_Quads(CARD_FINISH_ROYAL, &card, &art, 40, 128, a, 5) == 5, "at most max");
 

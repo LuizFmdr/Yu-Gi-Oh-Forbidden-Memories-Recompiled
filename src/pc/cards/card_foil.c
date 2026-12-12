@@ -275,7 +275,9 @@ static void shards(Sink *sink, const CardFoilRect *card, unsigned ticks)
                 if (nearness <= 0.02f) continue;
                 light = nearness * nearness * bright * 190.0f;
                 for (m = 0; m < 3; m++) {
-                    float hue = unit((unsigned)(tri[k][m]->x * 8.0f), (unsigned)(tri[k][m]->y * 8.0f), 7) + along * 1.4f + shift;
+                    /* By the place on the card, not the screen: the card slides in, from left of it too. */
+                    float hue = unit((unsigned)((tri[k][m]->x - (float)card->x) * 8.0f + 0.5f),
+                                     (unsigned)((tri[k][m]->y - (float)card->y) * 8.0f + 0.5f), 7) + along * 1.4f + shift;
                     c[m].x = tri[k][m]->x;
                     c[m].y = tri[k][m]->y;
                     /* a hint of white in each colour: glass, not paint */
