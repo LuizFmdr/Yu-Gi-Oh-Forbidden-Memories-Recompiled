@@ -34,8 +34,8 @@ typedef struct {
     s16 screen_x;
     s16 screen_y;
     s16 card_id;
-    s16 attack;
-    s16 defense;
+    STAT16 attack;
+    STAT16 defense;
     s16 stat_modifier;
     DuelCardStatus status;
     u8 table_index;

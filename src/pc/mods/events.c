@@ -170,8 +170,9 @@ int Mods_DamageLife(int side, int life, int damage, int kind)
     }
     if (event.result < 0)
         event.result = 0;
-    if (event.result > 32767)
-        event.result = 32767;
+    /* Life points are an unsigned halfword on the PC (LP16, types.h). */
+    if (event.result > 65535)
+        event.result = 65535;
     event.phase = MEMORIES_AFTER;
     Mods_Dispatch(&event);
     return event.result;

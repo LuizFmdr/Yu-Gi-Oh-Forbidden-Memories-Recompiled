@@ -29,8 +29,8 @@ from __future__ import annotations
 
 from .model import duelist_named
 
-STAT_MAX = 32767            # s16 ATK/DEF in the duel's card records
-LIFE_POINTS_MAX = 32767     # s16 LP in each side's record
+STAT_MAX = 65535            # ATK/DEF: an unsigned 16-bit number in the duel's card records
+LIFE_POINTS_MAX = 65535     # LP: an unsigned 16-bit number in each side's record
 CHEST_MAX = 255             # a byte a card in the chest
 RECORD_MAX = 32767          # s16 Free Duel wins and losses
 TWO_PLAYER_RECORD_MAX = 65535

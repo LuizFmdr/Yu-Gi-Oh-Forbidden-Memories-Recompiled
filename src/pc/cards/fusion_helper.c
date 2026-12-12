@@ -69,14 +69,14 @@ static void bonuses(int equipment, int monster, int modifier, int defense_modifi
     int value, guard, had;
     int room = 2 * Tables_StatCapEither();
     Tables_EquipBoost(equipment, monster, &value, &guard);
-    if (room > TABLES_LIMIT_STAT_MAX) room = TABLES_LIMIT_STAT_MAX;
+    if (room > TABLES_LIMIT_BONUS_MAX) room = TABLES_LIMIT_BONUS_MAX;
     if (modifier + value > room) value = room - modifier;
     if (modifier + value < -room) value = -room - modifier;
     had = modifier + defense_modifier;
     if (had + guard > room) guard = room - had;
     if (had + guard < -room) guard = -room - had;
-    if (defense_modifier + guard - value > TABLES_LIMIT_STAT_MAX) guard = TABLES_LIMIT_STAT_MAX - defense_modifier + value;
-    if (defense_modifier + guard - value < -TABLES_LIMIT_STAT_MAX) guard = -TABLES_LIMIT_STAT_MAX - defense_modifier + value;
+    if (defense_modifier + guard - value > TABLES_LIMIT_BONUS_MAX) guard = TABLES_LIMIT_BONUS_MAX - defense_modifier + value;
+    if (defense_modifier + guard - value < -TABLES_LIMIT_BONUS_MAX) guard = -TABLES_LIMIT_BONUS_MAX - defense_modifier + value;
     *attack = value;
     *defense = guard;
 }

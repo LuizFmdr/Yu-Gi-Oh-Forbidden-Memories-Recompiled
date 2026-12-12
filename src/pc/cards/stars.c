@@ -123,12 +123,12 @@ static void decide(int attacker, int defender, int bonus)
 static int read_bonus(const char *mod, const char *where, const JsonValue *value, int *bonus)
 {
     long points = Json_Number(value, 0);
-    if (Json_TypeOf(value) == JSON_NUMBER && points >= -TABLES_LIMIT_STAT_MAX && points <= TABLES_LIMIT_STAT_MAX) {
+    if (Json_TypeOf(value) == JSON_NUMBER && points >= -TABLES_LIMIT_BONUS_MAX && points <= TABLES_LIMIT_BONUS_MAX) {
         *bonus = (int)points;
         return 1;
     }
     Mods_Note(mod, "guardian_stars: %s: a bonus is a whole number of points, -%d to %d", where,
-              TABLES_LIMIT_STAT_MAX, TABLES_LIMIT_STAT_MAX);
+              TABLES_LIMIT_BONUS_MAX, TABLES_LIMIT_BONUS_MAX);
     return 0;
 }
 

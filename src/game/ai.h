@@ -10,8 +10,8 @@ typedef void (*AiScriptHandler)(void);
 
 typedef struct {
     s16 card_id;
-    s16 attack;
-    s16 defense;
+    STAT16 attack;
+    STAT16 defense;
     u16 flags;
     s8 card_type;
     /* AiScript_FindKiller and AiScript_FindBestAttack both read +0x09 and pass it

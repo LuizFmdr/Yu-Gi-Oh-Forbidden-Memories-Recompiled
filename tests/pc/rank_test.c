@@ -127,6 +127,22 @@ int main(void)
     gDuel_aSideStates[0].rank.result_adjustment = -40;
     compare();
     assert(Rank_Score(&gDuel_aSideStates[0], -40) == 50 - 40 + 0 + 0 - 2 - 8 - 8 - 7 + 0 + 0 + 0);
+    /* Life points past 32766 (a mod's "limits", unsigned on the PC) take the
+     * rule's last row, in the game's lookup and in ours, rather than walk
+     * on past the table. */
+    {
+        int lp;
+        for (lp = 32767; lp <= 65535; lp = lp < 65535 ? lp + 1 : 65536) {
+            gDuel_aSideStates[0].life_points.signed_value = (LP16)lp;
+            compare();
+            assert(Rank_Score(&gDuel_aSideStates[0], 0) != RANK_SCORE_UNKNOWN);
+            if (lp > 32767) lp = lp < 65535 ? 65534 : 65536;
+        }
+        gDuel_aSideStates[0].life_points.signed_value = 60000;
+        compare();
+        assert(Rank_Score(&gDuel_aSideStates[0], 0) != RANK_SCORE_UNKNOWN);
+    }
+    gDuel_aSideStates[0].life_points.signed_value = 3000;
     for (round = 0; round < 20000; round++) {
         if (round % 50 == 0) {
             if (round % 100) random_table();
@@ -136,6 +152,22 @@ int main(void)
         random_side(&gDuel_aSideStates[1]);
         compare();
     }
+    /* A rule whose thresholds are all big (a mod's "rank_score" rows may be):
+     * the walk still ends, at the row's last change, for every side. */
+    memcpy(gDuel_awRankScoreChange, retail, sizeof(retail));
+    {
+        int row, i;
+        for (row = 0; row < 10; row++)
+            for (i = 0; i < DUEL_RANK_SCORE_THRESHOLD_COUNT; i++) {
+                gDuel_awRankScoreChange[row][i].threshold = (s16)(30000 + i * 1000);
+                gDuel_awRankScoreChange[row][i].score_change = (s16)(i - 2);
+            }
+        gDuel_aSideStates[0].life_points.signed_value = 65535;
+        gDuel_aSideStates[1].life_points.signed_value = 0;
+        compare();
+        assert(Rank_Score(&gDuel_aSideStates[0], 0) != RANK_SCORE_UNKNOWN);
+    }
+    memcpy(gDuel_awRankScoreChange, retail, sizeof(retail));
     /* No threshold above the value anywhere up to the table's end: the
      * game's lookup would walk past it, ours stops. */
     memset(gDuel_awRankScoreChange, 0, sizeof(gDuel_awRankScoreChange));

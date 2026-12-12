@@ -259,11 +259,11 @@ static int life_side(const MonsterEffect *effect, int side, int card_effect)
 static void boost(DuelCardRecord *card, int attack, int defense)
 {
     int room = 2 * Tables_StatCapEither(), had_defense;
-    if (room > TABLES_LIMIT_STAT_MAX) room = TABLES_LIMIT_STAT_MAX;
+    if (room > TABLES_LIMIT_BONUS_MAX) room = TABLES_LIMIT_BONUS_MAX;
     had_defense = card->stat_modifier + card->defense_modifier;
     card->stat_modifier = (s16)clamp(card->stat_modifier + attack, -room, room);
     card->defense_modifier = (s16)clamp(clamp(had_defense + defense, -room, room) - card->stat_modifier,
-                                        -TABLES_LIMIT_STAT_MAX, TABLES_LIMIT_STAT_MAX);
+                                        -TABLES_LIMIT_BONUS_MAX, TABLES_LIMIT_BONUS_MAX);
 }
 
 static void lend_turn(int side)
@@ -276,7 +276,7 @@ static void lend_turn(int side)
 static void change_life(int side, int amount, int sound)
 {
     DuelSideState *state = &gDuel_aSideStates[side];
-    int life = state->life_points.signed_value;
+    int life = state->life_points.unsigned_value;
     if (amount > 0) {
         int ceiling = state->max_life_points > life ? state->max_life_points : life;
         state->life_points.unsigned_value = (u16)(life + amount > ceiling ? ceiling : life + amount);
@@ -606,7 +606,7 @@ int MonsterEffects_Update(void)
         gDuel_bEffectState || gDuel_wCardEffectFlags || gDuel_bQuitDialogState)
         return 0;
     /* A side out of LP: the field phase ends the duel; no more effects. */
-    if (!gDuel_aSideStates[0].life_points.signed_value || !gDuel_aSideStates[1].life_points.signed_value) {
+    if (!gDuel_aSideStates[0].life_points.unsigned_value || !gDuel_aSideStates[1].life_points.unsigned_value) {
         S.count = 0;
         if (now == PHASE_HAND) gDuel_wSceneStateFlags = PHASE_FIELD;
         return 0;
@@ -747,9 +747,9 @@ void MonsterEffects_Battle(void)
                                                   record, to, gDuel_aCardRecords[to].card_id))
                     continue;
                 S.battle_attack[to] = (short)clamp(S.battle_attack[to] + effect->attack * count,
-                                                   -TABLES_LIMIT_STAT_MAX, TABLES_LIMIT_STAT_MAX);
+                                                   -TABLES_LIMIT_BONUS_MAX, TABLES_LIMIT_BONUS_MAX);
                 S.battle_defense[to] = (short)clamp(S.battle_defense[to] + effect->defense * count,
-                                                    -TABLES_LIMIT_STAT_MAX, TABLES_LIMIT_STAT_MAX);
+                                                    -TABLES_LIMIT_BONUS_MAX, TABLES_LIMIT_BONUS_MAX);
             }
         }
         announce(card, record, MONSTER_WHEN_COMBAT, MEMORIES_AFTER);

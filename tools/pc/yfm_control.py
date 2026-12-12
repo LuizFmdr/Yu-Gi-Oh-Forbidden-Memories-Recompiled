@@ -1044,7 +1044,7 @@ class Game:
 
         def card(index: int) -> dict[str, int] | None:
             at = index * RECORD_SIZE
-            card_id, attack, defense, _, _, flags = struct.unpack_from("<hhhhhH", records, at + 0x0C)
+            card_id, attack, defense, _, _, flags = struct.unpack_from("<hHHhhH", records, at + 0x0C)
             if card_id <= 0 or not flags & CARD_OCCUPIED:
                 return None
             return {"id": card_id, "attack": attack, "defense": defense, "flags": flags,
@@ -1054,7 +1054,7 @@ class Game:
         result = []
         for side in range(2):
             at = side * SIDE_SIZE
-            displayed, life, maximum = struct.unpack_from("<hHh", sides, at + 0x12)
+            displayed, life, maximum = struct.unpack_from("<HHH", sides, at + 0x12)
             base = 15 * side
             slots = list(struct.unpack_from("<5b", sides, at + 0x1A))
             result.append({

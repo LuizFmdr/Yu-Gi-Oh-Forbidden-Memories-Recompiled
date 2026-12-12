@@ -12,6 +12,9 @@
 #include "render_state_semantic_views.h"
 #include "number_semantic_views.h"
 #include "primitive_semantic_views.h"
+#ifdef MEMORIES_PC
+#include "pc/cards/damage_number.h"
+#endif
 #include "display_semantic_views.h"
 
 #ifdef MEMORIES_PC
@@ -251,8 +254,15 @@ void DuelEffect_DrawProjectedNumber(s32 value, CVECTOR *color, SVECTOR *offset, 
     POLY_FT4 *draw_packet;
     u16 tile;
 
+#ifdef MEMORIES_PC
+    /* Whole: a mod's "limits" take the damage past the halfword the two
+       routines below work in. */
+    count = DamageNumber_Digits(value, digits);
+    size = DamageNumber_GlyphSize(size, count);
+#else
     count = DuelEffect_CountDecimalDigitsS16(value);
     DuelEffect_WriteNumberDigits(__builtin_abs(value), digits);
+#endif
     vertex = 0;
     setPolyFT4(&packet->prim);
     setRGB0(&packet->prim, color->r, color->g, color->b);

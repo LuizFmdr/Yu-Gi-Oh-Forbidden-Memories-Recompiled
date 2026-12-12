@@ -1857,3 +1857,17 @@ accept v0.3.0 record DuelRitualResult decomp sync (issue 520): the same size and
 accept v0.3.0 record FileTransferDescriptor decomp sync (issue 520): the same size and alignment, every member's bytes at the same offset (names and member types renamed)
 accept v0.3.0 record GraphicsFrameBuffer decomp sync (issue 520): the same size and alignment, every member's bytes at the same offset (names and member types renamed)
 accept v0.3.0 record ProjectionOut decomp sync (issue 520): the same size and alignment, every member's bytes at the same offset (names and member types renamed)
+
+# Limits up to 65535 (gameplay-tables.md, "Limits"): ATK, DEF, life points and
+# the battle's damage are the same halfwords read unsigned. An older mod reads
+# the same value up to 32767, all its release could hold; past it, with a mod
+# that raises the limits, it sees a negative one.
+accept v0.1.2 variable D_8009B1A4 limits to 65535: the same halfwords, unsigned
+accept v0.1.2 record AiActiveCard limits to 65535: the same halfwords, unsigned
+accept v0.1.2 record DuelSideLifePoints limits to 65535: the same halfwords, unsigned
+accept v0.2.0 variable D_8009B1A4 limits to 65535: the same halfwords, unsigned
+accept v0.2.0 record AiActiveCard limits to 65535: the same halfwords, unsigned
+accept v0.2.0 record DuelSideLifePoints limits to 65535: the same halfwords, unsigned
+accept v0.3.0 variable D_8009B1A4 limits to 65535: the same halfwords, unsigned
+accept v0.3.0 record AiActiveCard limits to 65535: the same halfwords, unsigned
+accept v0.3.0 record DuelSideLifePoints limits to 65535: the same halfwords, unsigned

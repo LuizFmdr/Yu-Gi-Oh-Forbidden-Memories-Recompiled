@@ -2198,7 +2198,9 @@ makes every won duel deal 5 cards whatever the player set in Game > Card
 drops ([card drops](card-drops.md#a-mod-that-sets-it)); `limits` also sets how far healing
 goes, each side's and each duelist's LP, the two-player LP choice, the most
 starchips, the chest and the Free Duel record, up to what the game keeps
-them in (32767 for ATK, DEF and LP), and the duel's numbers take a fifth
+them in (65535 for ATK, DEF and LP: the game's headers declare those fields
+unsigned on the PC, so a code mod built against them reads them right), and
+the duel's numbers take a fifth
 digit where they need one. These are the rules a community mod
 such as The Wicked Gods changes in its code; with them it plays close to its
 own rules without C. The Wicked Gods also makes a monster's attribute count on

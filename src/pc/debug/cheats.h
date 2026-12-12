@@ -29,7 +29,7 @@ int Cheats_UnlockAllFreeDuelists(void);
  * "limits", pc/cards/tables.h). */
 int Cheats_SetStarchips(unsigned value);
 /* The life points both sides start a duel against the CPU with
- * (SET_CHEAT_LIFE_POINTS, 1-32767, 8000 the console's), read by
+ * (SET_CHEAT_LIFE_POINTS, 1-65535, 8000 the console's), read by
  * Duel_InitSideStates. Another value than 8000 comes before a mod's
  * "limits"; at 8000 the mod's start is used. Two-player duels keep the
  * values their own setup screen chose. */

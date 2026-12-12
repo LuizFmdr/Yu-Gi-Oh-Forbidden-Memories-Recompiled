@@ -1941,7 +1941,7 @@ before a duel, is open, and says **Leave Build Deck first**
 writes it back over the save as it closes, so cards given meanwhile were
 neither listed nor kept. `MEMORIES_DEBUG_CHEST` waits for the same. The settings
 rows (LP, free spending, the CPU's hand) change nothing in the save and work
-at any time. Starting LP is 1 to 32767 (`cheat_life_points`,
+at any time. Starting LP is 1 to 65535 (`cheat_life_points`,
 `MEMORIES_CHEAT_LIFE_POINTS`; the menu offers 1000, 4000, 8000 and 9999); at
 the console's 8000 a mod's `limits` decide the start instead, and any other
 value comes first. Set StarChips and `MEMORIES_DEBUG_STARCHIPS` stop at the

@@ -1,6 +1,14 @@
 #include "../types.h"
 #include "scratchpad.h"
 
+#ifdef MEMORIES_PC
+/* The damage in gDuel_awBattleDamage, whole: a mod's "limits" let it pass
+   32767, and the halfword keeps only its low 16 bits. The side says the
+   sign: the attacker's (0) is never above zero, the defender's (1) never
+   below. */
+#define BATTLE_DAMAGE(side) ((side) == 0 ? -(s32)(u16)-gDuel_awBattleDamage[0] : (s32)(u16)gDuel_awBattleDamage[1])
+#endif
+
 /* The duel field's per-card draw paths, in address order:
    Duel_DrawProjectedFieldCardFrame projects a card's ground position and
    draws its card frame at that screen point, and Duel_RenderFieldCard3D
@@ -162,6 +170,7 @@
 #include "ordering_tables.h"
 #ifdef MEMORIES_PC
 #include "pc/mods/mods.h"
+#include "pc/cards/damage_number.h"
 #endif
 #include "../port_ptr.h"
 #ifdef MEMORIES_PC
@@ -301,6 +310,13 @@ static void CardLayout_DrawHandCell(const SpritePrim *src, u32 attribute, s32 x,
 /* What DEF got beyond ATK from this summon's equips, which Reverse Trap
    takes back with gDuel_wPendingEquipBonus (func_8001B170.c). */
 s16 gDuel_wEquipDefenseExtra = 0;
+
+/* A bonus as its signed halfword can keep it (tables.h). */
+static s32 hold_bonus(s32 bonus)
+{
+    if (bonus < -TABLES_LIMIT_BONUS_MAX) return -TABLES_LIMIT_BONUS_MAX;
+    return bonus > TABLES_LIMIT_BONUS_MAX ? TABLES_LIMIT_BONUS_MAX : bonus;
+}
 /* The equip being applied: its ATK and DEF bonus, the larger (or, both
    below zero, the smaller) the climb counts to, and the monster's DEF
    modifier before it. */
@@ -455,7 +471,7 @@ s32 gDuel_dwViewTweenOrbitAngleStep;
 u8 gDuel_bCardMoveSlot;
 s16 gDuel_wAiHandStackPending;
 s16 gDuel_RitualResultCardId;
-s16 gDuel_awBattleDamage[2];
+STAT16 gDuel_awBattleDamage[2];
 s16 gDuel_sCardEffectIndex;
 s16 gDuel_wMonsterRemovalCriterion;
 s16 gDuel_wMonsterRemovalZone;
@@ -1158,8 +1174,8 @@ void Duel_DrawCardFrame(DisplayObject *object, GsOT *ordering_table, s32 screen_
                             /* Keep the retail five-digit capability for a
                              * mod that raises a card stat above 9999. */
                             hand_digits = (d & 0xFFFF) >= 10000 || ((u32)d >> 16) >= 10000 ? 5 : 4;
-                            Text_EncodeDecimalDigits((s16)d, hand_digits, attack_digits);
-                            Text_EncodeDecimalDigits(d >> 0x10, hand_digits, defense_digits);
+                            Text_EncodeDecimalDigits((u16)d, hand_digits, attack_digits);
+                            Text_EncodeDecimalDigits((u32)d >> 0x10, hand_digits, defense_digits);
                             if (hand_atk_label.visible) {
                                 CardLayout_DrawHandCell(k, t, o->pos.h.x + hand_atk_label.x,
                                                         o->pos.h.y + hand_atk_label.y,
@@ -1263,8 +1279,16 @@ void Duel_DrawCardFrame(DisplayObject *object, GsOT *ordering_table, s32 screen_
                         }
 #endif
                         d = Duel_CalcCardStats(card);
+#ifdef MEMORIES_PC
+                        Text_EncodeDecimalDigits((u16)d, 4, attack_digits);
+#else
                         Text_EncodeDecimalDigits((s16)d, 4, attack_digits);
+#endif
+#ifdef MEMORIES_PC
+                        Text_EncodeDecimalDigits((u32)d >> 0x10, 4, defense_digits);
+#else
                         Text_EncodeDecimalDigits(d >> 0x10, 4, defense_digits);
+#endif
                         i = 3;
                         do {
                             k->uv.b.lo = attack_digits[i] * 8;
@@ -2086,7 +2110,7 @@ void Duel_InitSideStates(void) {
 #ifdef MEMORIES_PC
         /* Healing stops at the start, unless a mod's "limits" set a
            "max" (tables.h). */
-        e->max_life_points = (s16)Tables_MaxLifePoints(t);
+        e->max_life_points = (LP16)Tables_MaxLifePoints(t);
 #else
         e->max_life_points = t;
 #endif
@@ -4513,7 +4537,13 @@ void DuelScene_UpdateCardPlacement(void)
                             DuelCard_RemoveFromField(card);
                         }
                         value = Duel_CalcCardStats(card);
+#ifdef MEMORIES_PC
+                        /* DEF unsigned: past 32767 (a mod's "limits") it
+                           sets the packed word's sign bit. */
+                        object = CardPreview_CreateResourceObjects(0, value & 0xFFFF, (s32)((u32)value >> 16));
+#else
                         object = CardPreview_CreateResourceObjects(0, value & 0xFFFF, value >> 16);
+#endif
                         object->xy.h.y = 16;
                         object->xy.h.x = gDisplayObject_apWorkSlots.slots[0]->xy.h.x - 44;
                         object->flags &= ~DISPLAY_OBJECT_FLAG_RENDERABLE;
@@ -4588,7 +4618,7 @@ void DuelScene_UpdateCardPlacement(void)
                                 s32 room = 2 * Tables_StatCapEither();
                                 Tables_EquipBonuses(gDuel_wEquipCardId, card->card_id, (s16)object->position.equip_bonus.limit, &bonus,
                                                     &defense);
-                                if (room > TABLES_LIMIT_STAT_MAX) room = TABLES_LIMIT_STAT_MAX;
+                                if (room > TABLES_LIMIT_BONUS_MAX) room = TABLES_LIMIT_BONUS_MAX;
                                 if (card->stat_modifier + bonus > room) bonus = room - card->stat_modifier;
                                 if (card->stat_modifier + bonus < -room) bonus = -room - card->stat_modifier;
                                 /* DEF the same, from what it has now; the
@@ -4596,12 +4626,12 @@ void DuelScene_UpdateCardPlacement(void)
                                 had = card->stat_modifier + card->defense_modifier;
                                 if (had + defense > room) defense = room - had;
                                 if (had + defense < -room) defense = -room - had;
-                                if (card->defense_modifier + defense - bonus > TABLES_LIMIT_STAT_MAX)
-                                    defense = TABLES_LIMIT_STAT_MAX - card->defense_modifier + bonus;
-                                if (card->defense_modifier + defense - bonus < -TABLES_LIMIT_STAT_MAX)
-                                    defense = -TABLES_LIMIT_STAT_MAX - card->defense_modifier + bonus;
-                                gDuel_wPendingEquipBonus += bonus - (s16)object->position.equip_bonus.limit;
-                                gDuel_wEquipDefenseExtra += defense - bonus;
+                                if (card->defense_modifier + defense - bonus > TABLES_LIMIT_BONUS_MAX)
+                                    defense = TABLES_LIMIT_BONUS_MAX - card->defense_modifier + bonus;
+                                if (card->defense_modifier + defense - bonus < -TABLES_LIMIT_BONUS_MAX)
+                                    defense = -TABLES_LIMIT_BONUS_MAX - card->defense_modifier + bonus;
+                                gDuel_wPendingEquipBonus = hold_bonus(gDuel_wPendingEquipBonus + bonus - (s16)object->position.equip_bonus.limit);
+                                gDuel_wEquipDefenseExtra = hold_bonus(gDuel_wEquipDefenseExtra + defense - bonus);
                                 equip_attack = bonus;
                                 equip_defense = defense;
                                 equip_defense_before = card->defense_modifier;
@@ -4649,7 +4679,11 @@ void DuelScene_UpdateCardPlacement(void)
 #endif
                         value = Duel_CalcCardStats(card);
                         gCardPreview_Resources[0].attack = value;
+#ifdef MEMORIES_PC
+                        gCardPreview_Resources[0].defense = (u32)value >> 16;
+#else
                         gCardPreview_Resources[0].defense = value >> 16;
+#endif
                         return;
                     }
                     object->field_60.frames--;
@@ -5166,11 +5200,18 @@ void DuelScene_UpdateCardMove(void)
         slot = object->kind_index.card_record_index;
         gDuel_wSceneStateFlags = 5;
         card = &gDuel_aCardRecords[slot];
+#ifdef MEMORIES_PC
+        /* With a mod's big bonuses it passed -32768 and wrapped to a large
+           bonus. Below -32767 the stat is at zero anyway
+           (Duel_CalcCardStats). */
+        card->stat_modifier = hold_bonus(card->stat_modifier - gDuel_wPendingEquipBonus * 2);
+#else
         card->stat_modifier -= gDuel_wPendingEquipBonus * 2;
+#endif
 #ifdef MEMORIES_PC
         /* DEF lost what the equips gave it beyond their ATK too
            (duel_scene_card_placement.c). */
-        card->defense_modifier -= gDuel_wEquipDefenseExtra * 2;
+        card->defense_modifier = hold_bonus(card->defense_modifier - gDuel_wEquipDefenseExtra * 2);
 #endif
         break;
     }
@@ -6898,8 +6939,15 @@ s32 Duel_CalcBattleAttack(DuelCardRecord *card, DuelCardRecord *opponent)
 
 s32 Duel_CalcBattleDefense(DuelCardRecord *card, DuelCardRecord *opponent)
 {
+#ifdef MEMORIES_PC
+    /* DEF in the high half, unsigned: past 32767 (a mod's "limits") it sets
+       the packed word's sign bit. */
+    s32 value = (s32)((u32)Duel_CalcCardStats(card) >> 16)
+        + Duel_CalcGuardianStarBonus(card, opponent);
+#else
     s32 value = (Duel_CalcCardStats(card) >> 16)
         + Duel_CalcGuardianStarBonus(card, opponent);
+#endif
 
 #ifdef MEMORIES_PC
     if (value > Tables_StatCap(1)) {
@@ -7416,7 +7464,11 @@ void DuelScene_UpdateBattle(void)
                 DisplayObject_StartAlphaTransition(o, b21, b21 + 0x40, 8);
             }
             result = Duel_CalcCardStats(&gDuel_aCardRecords[o->kind_index.card_record_index]);
+#ifdef MEMORIES_PC
+            o = CardPreview_CreateResourceObjects(0, result & 0xFFFF, (s32)((u32)result >> 16));
+#else
             o = CardPreview_CreateResourceObjects(0, result & 0xFFFF, result >> 16);
+#endif
             effects = gCardPreview_Resources;
             effects[0].stat_palette_flags |= 0x40;
             o->xy.h.x = 0xA;
@@ -7434,7 +7486,11 @@ void DuelScene_UpdateBattle(void)
                     DisplayObject_StartAlphaTransition(o, b21, b21 + 0x40, 8);
                 }
                 result = Duel_CalcCardStats(&gDuel_aCardRecords[o->kind_index.card_record_index]);
+#ifdef MEMORIES_PC
+                o = CardPreview_CreateResourceObjects(1, result & 0xFFFF, (s32)((u32)result >> 16));
+#else
                 o = CardPreview_CreateResourceObjects(1, result & 0xFFFF, result >> 16);
+#endif
                 if (gDuel_awSavedRecordFlags[1] & 0x800) {
                     effects[1].stat_palette_flags |= 0x80;
                 } else {
@@ -7532,9 +7588,13 @@ void DuelScene_UpdateBattle(void)
                     life = view->life_points.unsigned_value - result;
 #endif
                     view->life_points.unsigned_value = life;
+#ifndef MEMORIES_PC
+                    /* Mods_DamageLife already stops at zero, and life points
+                       past 32767 (a mod's "limits") are not negative. */
                     if ((s16)life < 0) {
                         view->life_points.unsigned_value = 0;
                     }
+#endif
                     if (gDisplayObject_apWorkSlots.slots[1] != 0) {
                         gDuel_pActiveSideState->rank.card_destructions++;
                         gDuel_pActiveSideState->rank.effective_attacks++;
@@ -7556,9 +7616,12 @@ void DuelScene_UpdateBattle(void)
                     life = view->life_points.unsigned_value + result;
 #endif
                     view->life_points.unsigned_value = life;
+#ifndef MEMORIES_PC
+                    /* As above. */
                     if ((s16)life < 0) {
                         view->life_points.unsigned_value = 0;
                     }
+#endif
                     gDuel_awBattleDamage[0] = result;
                     gDuel_abBattleOutcome[1] = 1;
                     if (gDuel_awSavedRecordFlags[1] & 0x800) {
@@ -7795,9 +7858,20 @@ void DuelScene_UpdateBattle(void)
 #else
                 req->y = side->xy.h.y + 0x62;
 #endif
+#ifdef MEMORIES_PC
+                /* The damage, whole: past 32767 the halfword keeps only its
+                   low 16 bits, and the side says the sign (the attacker's
+                   (0) is never above zero, the defender's (1) never below). */
+                result = BATTLE_DAMAGE(gDuel_bPresentationCursor);
+#else
                 result = gDuel_awBattleDamage[gDuel_bPresentationCursor];
+#endif
                 gDuelEffect_pTrackedRequest = req;
+#ifdef MEMORIES_PC
+                req->number = DamageNumber_Pack(result, &req->number_magnitude);
+#else
                 req->number = result;
+#endif
                 result = (result < 0 ? -result : result) / 1000;
                 if (result >= 3) {
                     result = 2;
@@ -7860,7 +7934,11 @@ void DuelScene_UpdateBattle(void)
                 req->phase = 2;
             }
             SD_SEPlayFull(req->phase + 0x10);
+#ifdef MEMORIES_PC
+            req->number = DamageNumber_Pack(result, &req->number_magnitude);
+#else
             req->number = result;
+#endif
             req->phase = req->phase + 3;
             return;
         }
@@ -8661,6 +8739,13 @@ s32 Duel_CalcRankScoreChange(s32 rule, s32 value)
             }
             return edited[(TABLES_RANK_STEPS - 1) * 2 + 1];
         }
+    }
+    /* No halfword threshold is above 32767, where a mod's "limits" may take
+       the remaining life points (types.h, LP16): the rule's last one ends the
+       walk there, as the disc's 32767 means it to, rather than go on past
+       the table. Below it nothing changes. */
+    if (value >= 0x7FFF) {
+        return p[DUEL_RANK_SCORE_THRESHOLD_COUNT - 1].score_change;
     }
 #endif
     while (1) {
@@ -9874,8 +9959,16 @@ void DuelField_CreateCardInfoTextBox(DuelSelectionRecord *source, s32 card_recor
             }
             gText_GuardianGlyphCode = gText_GuardianGlyphCode + 0x17;
             value = Duel_CalcCardStats(record);
+#ifdef MEMORIES_PC
+            gText_StagedValues[0].card_stats.attack = (u16)value;
+#else
             gText_StagedValues[0].card_stats.attack = (s16)value;
+#endif
+#ifdef MEMORIES_PC
+            gText_StagedValues[0].card_stats.defense = (u32)value >> 16;
+#else
             gText_StagedValues[0].card_stats.defense = value >> 16;
+#endif
         } else {
             style = 0x51;
         }
@@ -11401,9 +11494,13 @@ void DuelEffect_ApplyLifePointRecovery(void) {
              (*p) * DUEL_LIFE_POINT_RECOVERY_SCALE;
 #endif
         gDuel_pActiveSideState->life_points.unsigned_value = life_points;
+#ifndef MEMORIES_PC
+        /* Mods_DamageLife already stops at zero, and life points past 32767
+           (a mod's "limits") are not negative. */
         if ((s16) life_points < 0) {
             gDuel_pActiveSideState->life_points.unsigned_value = 0;
         }
+#endif
         gDuel_wCardEffectFlags = 0;
     }
 }
@@ -11461,9 +11558,12 @@ void DuelEffect_ApplyDirectDamage(void) {
                     DUEL_DIRECT_DAMAGE_SCALE;
 #endif
     p->life_points.unsigned_value = remaining;
+#ifndef MEMORIES_PC
+    /* As above: Mods_DamageLife stops at zero. */
     if ((s16) remaining < 0) {
         p->life_points.unsigned_value = 0;
     }
+#endif
     gDuel_wCardEffectFlags = 0;
 }
 
@@ -11883,7 +11983,9 @@ void DuelEffect_ApplyStatPenalty(void) {
             s32 lowered = record->stat_modifier - penalty;
 
             object->phase = spellbinding ? 2 : 1;
-            record->stat_modifier = (s16)(lowered < -32768 ? -32768 : lowered);
+            /* Held at the signed halfword's -32767: a mod's bonus of
+               -32767 less this wrapped to a large one. */
+            record->stat_modifier = (s16)(lowered < -TABLES_LIMIT_BONUS_MAX ? -TABLES_LIMIT_BONUS_MAX : lowered);
             object->number = -penalty;
         }
 #else
@@ -13273,7 +13375,13 @@ void Ai_ExportSideSnapshot(AiActiveCard *out, s32 side) {
                 stats = MonsterEffects_AiStats(rec, stats);
 #endif
                 out->attack = stats;
+#ifdef MEMORIES_PC
+                /* DEF unsigned: past 32767 (a mod's "limits") it sets the
+                   packed word's sign bit. */
+                out->defense = (u32)stats >> 16;
+#else
                 out->defense = stats >> 16;
+#endif
                 out->flags = rec->status.f.flags;
                 out->card_type =
                     rec->object->resource_branch_index;
@@ -13306,7 +13414,13 @@ void Ai_ExportSideSnapshot(AiActiveCard *out, s32 side) {
                 out->card_id = rec->card_id;
                 stats = Duel_CalcCardStats(rec);
                 out->attack = stats;
+#ifdef MEMORIES_PC
+                /* DEF unsigned: past 32767 (a mod's "limits") it sets the
+                   packed word's sign bit. */
+                out->defense = (u32)stats >> 16;
+#else
                 out->defense = stats >> 16;
+#endif
                 out->flags = rec->status.f.flags;
                 out->card_type =
                     rec->object->resource_branch_index;

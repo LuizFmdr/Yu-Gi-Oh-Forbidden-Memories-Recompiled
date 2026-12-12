@@ -44,7 +44,7 @@ class ValuesTest(unittest.TestCase):
         self.assertEqual(values.check(None), [])
         self.assertEqual(values.check({"stats": 30000, "life_points": 20000}), [])
         found = {(level, where) for level, where, _ in values.check(
-            {"stats": 40000, "attack": "lots", "life_points": {"start": 0, "strat": 1, "duelists": {"Nobody": 5}},
+            {"stats": 70000, "attack": "lots", "life_points": {"start": 0, "strat": 1, "duelists": {"Nobody": 5}},
              "two_player": {"start": 9000}, "chest": 256, "lp": 3})}
         self.assertEqual(found, {("warning", "stats"), ("error", "attack"), ("error", "life_points.start"),
                                  ("error", "life_points.strat"), ("warning", "life_points.duelists \"Nobody\""),
@@ -63,7 +63,7 @@ class ValuesTest(unittest.TestCase):
         self.assertEqual(values.check(written), [])
         found = {(level, where) for level, where, _ in values.check(
             {"deck_copies": 41, "swords_turns": 0, "starchip_prize": {"S": 2000, "Z": 1},
-             "rank_score": {"start": 150, "exodia": "lots"}, "crush_card": 40000, "new_game_starchips": -1})}
+             "rank_score": {"start": 150, "exodia": "lots"}, "crush_card": 70000, "new_game_starchips": -1})}
         self.assertEqual(found, {("warning", "deck_copies"), ("error", "swords_turns"), ("warning", "starchip_prize.S"),
                                  ("error", "starchip_prize.Z"), ("error", "rank_score.start"),
                                  ("error", "rank_score.exodia"), ("warning", "crush_card"),
@@ -103,7 +103,7 @@ class ValuesTest(unittest.TestCase):
         table = source[source.index("value_keys[TABLES_VALUE_COUNT] = {"):]
         table = table[:table.index("};")]
         constants = {"DECK_CARD_COPY_LIMIT": 3, "DECK_SIZE": 40, "TABLES_VALUE_SWORDS_MAX": 9,
-                     "DUEL_CRUSH_CARD_ATTACK_THRESHOLD": 1500, "TABLES_LIMIT_STAT_MAX": 32767, "CARD_STAT_MAX": 9999,
+                     "DUEL_CRUSH_CARD_ATTACK_THRESHOLD": 1500, "TABLES_LIMIT_STAT_MAX": 65535, "CARD_STAT_MAX": 9999,
                      "DUEL_RANK_SCORE_INITIAL": 50, "DUEL_RANK_ADJUST_EXODIA_WIN": 40,
                      "DUEL_RANK_ADJUST_DECK_OUT_WIN": -40, "TABLES_VALUE_PRIZE_MAX": 1000,
                      "TABLES_LIMIT_STARCHIPS_MAX": 99999999, "TABLES_VALUE_CARD_DROPS_MAX": 99}
