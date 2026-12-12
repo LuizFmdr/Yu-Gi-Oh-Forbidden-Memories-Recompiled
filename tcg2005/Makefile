@@ -12,6 +12,8 @@ LUA_LIBS := lapi lauxlib lbaselib lcode lctype ldebug ldo ldump lfunc lgc liolib
             ltable ltablib ltm lundump lvm lzio
 OBJS := $(patsubst $(CORE)/%.cpp,$(HOST)/%.o,$(wildcard $(CORE)/*.cpp)) \
         $(LUA_LIBS:%=$(HOST)/%.o)
+DUEL_SOURCES := duel.cpp controller.cpp controller_protocol.cpp test_duel.cpp
+DUEL_HEADERS := duel.h controller.h controller_protocol.h
 .PHONY: test cards android
 
 test: cards $(HOST)/duel-test $(HOST)/import-test
@@ -24,14 +26,15 @@ cards:
 $(HOST):
 	mkdir -p $@
 
-$(HOST)/%.o: $(CORE)/%.cpp $(CORE)/.source $(LUA)/.source | $(HOST)
-	$(CXX) $(FLAGS) -DNDEBUG -fno-rtti -c $< -o $@
+# Keep RTTI consistent with the host test so std::exception catches work on macOS.
+$(HOST)/%.o: $(CORE)/%.cpp Makefile $(CORE)/.source $(LUA)/.source | $(HOST)
+	$(CXX) $(FLAGS) -DNDEBUG -c $< -o $@
 
 $(HOST)/%.o: $(LUA)/%.c $(CORE)/.source $(LUA)/.source | $(HOST)
 	$(CXX) $(FLAGS) -x c++ -include $(CORE)/lua/luaconf-customize.h -c $< -o $@
 
-$(HOST)/duel-test: duel.cpp duel.h test_duel.cpp $(OBJS)
-	$(CXX) $(FLAGS) -Wall -Wextra -Werror duel.cpp test_duel.cpp $(OBJS) -o $@
+$(HOST)/duel-test: $(DUEL_SOURCES) $(DUEL_HEADERS) $(OBJS)
+	$(CXX) $(FLAGS) -Wall -Wextra -Werror $(DUEL_SOURCES) $(OBJS) -o $@
 
 # Use upstream's own Android build and link the same smoke test against its C API.
 android: cards
@@ -41,7 +44,7 @@ android: cards
 	cp $(CORE)/libs/arm64-v8a/libocgcore.so $(ANDROID)/
 	$(ANDROID_NDK_HOME)/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android24-clang++ \
 	    $(FLAGS) -static-libstdc++ -Wl,-z,max-page-size=16384 -Wall -Wextra -Werror \
-	    duel.cpp test_duel.cpp -L$(ANDROID) -locgcore -o $(ANDROID)/duel-test
+	    $(DUEL_SOURCES) -L$(ANDROID) -locgcore -o $(ANDROID)/duel-test
 
 $(HOST)/import-test: test_import.c ../src/pc/mods/import.c ../src/pc/mods/json.c ../src/pc/platform/paths.c | $(HOST)
 	$(CC) -D_DARWIN_C_SOURCE -I../src -Wall -Wextra -Werror $^ -lz -o $@
