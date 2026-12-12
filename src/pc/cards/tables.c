@@ -537,10 +537,10 @@ static int bonus_points(const char *mod, const char *where, const JsonValue *val
     *points = Json_Number(value, 0);
     /* As far as a 16-bit stat goes, not the 9999 cap: a mod's "limits" may
      * raise that, and the duel clamps the sum to whatever it is. */
-    if (Json_TypeOf(value) == JSON_NUMBER && *points >= -TABLES_LIMIT_STAT_MAX && *points <= TABLES_LIMIT_STAT_MAX)
+    if (Json_TypeOf(value) == JSON_NUMBER && *points >= -TABLES_LIMIT_BONUS_MAX && *points <= TABLES_LIMIT_BONUS_MAX)
         return 1;
-    Mods_Note(mod, "%s: a bonus is a whole number of points, -%d to %d", where, TABLES_LIMIT_STAT_MAX,
-              TABLES_LIMIT_STAT_MAX);
+    Mods_Note(mod, "%s: a bonus is a whole number of points, -%d to %d", where, TABLES_LIMIT_BONUS_MAX,
+              TABLES_LIMIT_BONUS_MAX);
     return 0;
 }
 
@@ -1682,10 +1682,10 @@ static void read_terrain_bonus(const char *mod, const JsonValue *table)
                 continue;
             }
             /* A 16-bit stat's range; "limits" decides the cap the sum meets. */
-            if (Json_TypeOf(member) != JSON_NUMBER || points < -TABLES_LIMIT_STAT_MAX ||
-                points > TABLES_LIMIT_STAT_MAX) {
+            if (Json_TypeOf(member) != JSON_NUMBER || points < -TABLES_LIMIT_BONUS_MAX ||
+                points > TABLES_LIMIT_BONUS_MAX) {
                 Mods_Note(mod, "%s \"%s\": a bonus is a whole number of points, -%d to %d", where, Json_Name(member),
-                          TABLES_LIMIT_STAT_MAX, TABLES_LIMIT_STAT_MAX);
+                          TABLES_LIMIT_BONUS_MAX, TABLES_LIMIT_BONUS_MAX);
                 continue;
             }
             terrain_bonus[terrain - 1][type] = (short)points;

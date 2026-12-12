@@ -1269,7 +1269,13 @@ DisplayObject *CardPreview_CreateResourceObjects(s32 index, s32 attack, s32 defe
 #endif
 
         {
+            /* ATK up to 65535 with a mod's "limits" (types.h, STAT16): only
+               the caller's -1 asks for the printed stat. */
+#ifdef MEMORIES_PC
+            s32 attack_value = setup;
+#else
             s16 attack_value = setup;
+#endif
             entry->attack = attack_value;
             if (attack_value < 0) {
                 entry->attack =
@@ -1277,7 +1283,11 @@ DisplayObject *CardPreview_CreateResourceObjects(s32 index, s32 attack, s32 defe
             }
         }
         {
+#ifdef MEMORIES_PC
+            s32 defense_value = defense;
+#else
             s16 defense_value = defense;
+#endif
             entry->defense = defense_value;
             if (defense_value < 0) {
                 entry->defense =

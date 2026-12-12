@@ -735,7 +735,7 @@ int main(void)
     assert(Tables_StartingLifePoints(0, -1, 8000) == 16000);   /* two-player duels too */
     assert(Tables_MaxLifePoints(16000) == 16000 && Tables_StarchipCap() == 5000000);
     assert(Tables_ChestLimit() == 99 && Tables_FreeDuelRecordCap() == 9999 && Tables_Limit("defense") == 20000);
-    add("lim2", "{\"limits\": {\"attack\": 0, \"life_points\": {\"player\": 4000, \"max\": 32767,"
+    add("lim2", "{\"limits\": {\"attack\": 0, \"life_points\": {\"player\": 4000, \"max\": 65535,"
                 " \"duelists\": {\"Heishin\": 12000, \"Seto\": {\"player\": 100, \"opponent\": 200},"
                 " \"all\": {\"player\": 7000}}},"
                 " \"two_player\": {\"start\": 9000, \"max\": 20000, \"step\": 1000}}}");
@@ -746,19 +746,19 @@ int main(void)
     assert(Tables_StartingLifePoints(0, 7, 8000) == 100 && Tables_StartingLifePoints(1, 7, 8000) == 200);
     assert(Tables_StartingLifePoints(1, 9, 8000) == 16000);  /* the opponent's side, from lim1's start */
     assert(Tables_StartingLifePoints(0, -1, 8000) == 4000);  /* a two-player duel has no duelist */
-    assert(Tables_MaxLifePoints(4000) == 32767 && Tables_Limit("life_points_max") == 32767);
+    assert(Tables_MaxLifePoints(4000) == 65535 && Tables_Limit("life_points_max") == 65535);
     assert(Tables_TwoPlayerLifePoints(TABLES_TWO_PLAYER_START, 8000) == 9000);
     assert(Tables_TwoPlayerLifePoints(TABLES_TWO_PLAYER_MAX, 8000) == 20000);
     assert(Tables_TwoPlayerLifePoints(TABLES_TWO_PLAYER_STEP, 500) == 1000);
     /* Past the storage: held at the most the game keeps, with a note each;
      * the wrong kind of value is left out with one. */
     notes = 0;
-    add("lim3", "{\"limits\": {\"stats\": 40000, \"life_points\": {\"start\": 99999, \"max\": 0},"
+    add("lim3", "{\"limits\": {\"stats\": 70000, \"life_points\": {\"start\": 99999, \"max\": 0},"
                 " \"two_player\": {\"start\": 30000, \"max\": 25000}, \"chest\": 300,"
                 " \"starchips\": 123456789, \"free_duel_record\": \"lots\", \"lp\": 3}}");
     assert(notes == 7);   /* stats, start, max 0, chest, starchips, "lots", "lp" */
-    assert(Tables_StatCap(0) == 32767 && Tables_StatCap(1) == 32767);
-    assert(Tables_StartingLifePoints(1, 9, 8000) == 32767 && Tables_MaxLifePoints(8000) == 32767);
+    assert(Tables_StatCap(0) == 65535 && Tables_StatCap(1) == 65535);
+    assert(Tables_StartingLifePoints(1, 9, 8000) == 65535 && Tables_MaxLifePoints(8000) == 65535);
     assert(Tables_ChestLimit() == 255 && Tables_StarchipCap() == 99999999u && Tables_FreeDuelRecordCap() == 9999);
     assert(Tables_TwoPlayerLifePoints(TABLES_TWO_PLAYER_START, 8000) == 25000);   /* held at the top */
     /* A top under the disc's start or the step: both are held at it. */
@@ -775,7 +775,18 @@ int main(void)
     assert(notes == 4);
     /* A key misspelt inside life_points or two_player is said too. */
     add("lim7", "{\"limits\": {\"life_points\": {\"strat\": 9000}, \"two_player\": {\"stpe\": 100}}}");
-    assert(notes == 6 && Tables_StartingLifePoints(1, 9, 8000) == 32767);
+    assert(notes == 6 && Tables_StartingLifePoints(1, 9, 8000) == 65535);
+    /* ATK, DEF and LP are unsigned halfwords on the PC (types.h, STAT16): up
+     * to 65535 with no note; a bonus stays a signed one. */
+    notes = 0;
+    add("lim8", "{\"limits\": {\"stats\": 65535, \"life_points\": {\"start\": 60000, \"max\": 65535},"
+                " \"two_player\": {\"start\": 40000, \"max\": 65535, \"step\": 5000}},"
+                " \"equip_bonus_default\": 40000}");
+    assert(notes == 1);   /* the bonus only */
+    assert(Tables_StatCap(0) == 65535 && Tables_StatCap(1) == 65535 && Tables_StatCapEither() == 65535);
+    assert(Tables_StartingLifePoints(1, 9, 8000) == 60000 && Tables_MaxLifePoints(60000) == 65535);
+    assert(Tables_TwoPlayerLifePoints(TABLES_TWO_PLAYER_START, 8000) == 40000);
+    assert(Tables_TwoPlayerLifePoints(TABLES_TWO_PLAYER_MAX, 8000) == 65535);
 
     /* Values: the disc's until a mod says (the retail argument comes back
      * untouched); the latest mod wins each; past what the game keeps or
@@ -817,7 +828,7 @@ int main(void)
     assert(Tables_RankAdjustment(40) == -10);                  /* val1's still */
     notes = 0;
     add("val3", "{\"limits\": {\"deck_copies\": 41, \"swords_turns\": 0, \"starchip_prize\": {\"S\": 2000, \"Z\": 1},"
-                " \"rank_score\": {\"start\": 150, \"exodia\": \"lots\"}, \"crush_card\": 40000,"
+                " \"rank_score\": {\"start\": 150, \"exodia\": \"lots\"}, \"crush_card\": 70000,"
                 " \"spellbinding_circle\": 12000, \"new_game_starchips\": -1}}");
     /* deck_copies 41, swords 0, S 2000, "Z", start 150, "lots", crush 40000,
      * spellbinding 12000, starchips -1 */
@@ -826,7 +837,7 @@ int main(void)
     assert(Tables_Value(TABLES_VALUE_SWORDS_TURNS, 3) == 5);    /* 0 left out */
     assert(Tables_Value(TABLES_VALUE_PRIZE + 4, 5) == TABLES_VALUE_PRIZE_MAX);
     assert(Tables_Value(TABLES_VALUE_RANK_START, 50) == 60);    /* past 99 left out */
-    assert(Tables_Value(TABLES_VALUE_CRUSH_CARD, 1500) == 32767 && Tables_Value(TABLES_VALUE_SPELLBINDING, 500) == 9999);
+    assert(Tables_Value(TABLES_VALUE_CRUSH_CARD, 1500) == 65535 && Tables_Value(TABLES_VALUE_SPELLBINDING, 500) == 9999);
     add("val4", "{\"limits\": {\"rank_score\": 5, \"starchip_prize\": [1]}}");
     assert(notes == 11);
     Tables_Clear();

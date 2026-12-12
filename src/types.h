@@ -34,6 +34,20 @@ typedef unsigned long long u64;
 #define SCRATCHPAD_ADDR(address) address
 #endif
 
+/* A monster's ATK or DEF and a side's life points, where the duel stores
+ * them. The game clamps each at zero, so none is ever kept negative (only the
+ * bonuses beside them are signed): the PC build reads the same halfword as
+ * unsigned, which lets a mod's "limits" take them up to 65535 with the same
+ * size, layout and offsets (notes/gameplay-tables.md, "Limits"). The console
+ * build keeps the halfword it was matched with. */
+#ifdef MEMORIES_PC
+#define STAT16 u16
+#define LP16 u16
+#else
+#define STAT16 s16
+#define LP16 s16
+#endif
+
 /* Byte offset of a struct member, for layout assertions. */
 #define OFFSETOF(type, member) ((u32)&(((type *)0)->member))
 

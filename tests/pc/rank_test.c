@@ -127,6 +127,22 @@ int main(void)
     gDuel_aSideStates[0].rank.result_adjustment = -40;
     compare();
     assert(Rank_Score(&gDuel_aSideStates[0], -40) == 50 - 40 + 0 + 0 - 2 - 8 - 8 - 7 + 0 + 0 + 0);
+    /* Life points past 32766 (a mod's "limits", unsigned on the PC) take the
+     * rule's last row, in the game's lookup and in ours, rather than walk
+     * on past the table. */
+    {
+        int lp;
+        for (lp = 32767; lp <= 65535; lp = lp < 65535 ? lp + 1 : 65536) {
+            gDuel_aSideStates[0].life_points.signed_value = (LP16)lp;
+            compare();
+            assert(Rank_Score(&gDuel_aSideStates[0], 0) != RANK_SCORE_UNKNOWN);
+            if (lp > 32767) lp = lp < 65535 ? 65534 : 65536;
+        }
+        gDuel_aSideStates[0].life_points.signed_value = 60000;
+        compare();
+        assert(Rank_Score(&gDuel_aSideStates[0], 0) != RANK_SCORE_UNKNOWN);
+    }
+    gDuel_aSideStates[0].life_points.signed_value = 3000;
     for (round = 0; round < 20000; round++) {
         if (round % 50 == 0) {
             if (round % 100) random_table();

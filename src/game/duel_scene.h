@@ -61,8 +61,8 @@ typedef struct DuelEffectResourceRecord {
      * table; icon codes 6/7 also cover non-monsters. Palette bits 0x80/0x40
      * select alternate ATK/DEF rows; no visual meaning is inferred.
      * 0x3D..0x3F remain padding: no recovered access names them. */
-    s16 attack;
-    s16 defense;
+    STAT16 attack;
+    STAT16 defense;
     s16 attack_adjustment;
     s16 defense_adjustment;
     u8 level;
@@ -692,11 +692,13 @@ void DuelEffect_ApplyStatPenalty(void);
  * zero and against the maximum, and as signed by the rank scorer, which
  * copies it into a signed slot. Both loads exist in the retail image, so the
  * field is offered under both spellings rather than forcing a cast at one of
- * them.
+ * them. The PC build reads both spellings as unsigned (LP16, types.h): life
+ * points are never below zero, and a mod's "limits" may take them past
+ * 32767.
  */
 union DuelSideLifePoints {
     u16 unsigned_value;
-    s16 signed_value;
+    LP16 signed_value;
 };
 
 /* The rank statistics stored at the front of each side record. The named
@@ -734,9 +736,9 @@ typedef struct DuelSideState {
      * it towards life_points a little each frame, and
      * Duel_DrawLifePointsAndDeckCounts draws this field, not life_points, as
      * four digits. */
-    s16 displayed_life_points;
+    LP16 displayed_life_points;
     union DuelSideLifePoints life_points;
-    s16 max_life_points;
+    LP16 max_life_points;
     /* Index of the next deck card to draw. The result screen labels this
      * statistic "cards used", but refill draws advance it before play. */
     s8 deck_draw_cursor;

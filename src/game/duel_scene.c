@@ -4513,7 +4513,13 @@ void DuelScene_UpdateCardPlacement(void)
                             DuelCard_RemoveFromField(card);
                         }
                         value = Duel_CalcCardStats(card);
+#ifdef MEMORIES_PC
+                        /* DEF unsigned: past 32767 (a mod's "limits") it
+                           sets the packed word's sign bit. */
+                        object = CardPreview_CreateResourceObjects(0, value & 0xFFFF, (s32)((u32)value >> 16));
+#else
                         object = CardPreview_CreateResourceObjects(0, value & 0xFFFF, value >> 16);
+#endif
                         object->xy.h.y = 16;
                         object->xy.h.x = gDisplayObject_apWorkSlots.slots[0]->xy.h.x - 44;
                         object->flags &= ~DISPLAY_OBJECT_FLAG_RENDERABLE;
@@ -4588,7 +4594,7 @@ void DuelScene_UpdateCardPlacement(void)
                                 s32 room = 2 * Tables_StatCapEither();
                                 Tables_EquipBonuses(gDuel_wEquipCardId, card->card_id, (s16)object->position.equip_bonus.limit, &bonus,
                                                     &defense);
-                                if (room > TABLES_LIMIT_STAT_MAX) room = TABLES_LIMIT_STAT_MAX;
+                                if (room > TABLES_LIMIT_BONUS_MAX) room = TABLES_LIMIT_BONUS_MAX;
                                 if (card->stat_modifier + bonus > room) bonus = room - card->stat_modifier;
                                 if (card->stat_modifier + bonus < -room) bonus = -room - card->stat_modifier;
                                 /* DEF the same, from what it has now; the
@@ -4596,10 +4602,10 @@ void DuelScene_UpdateCardPlacement(void)
                                 had = card->stat_modifier + card->defense_modifier;
                                 if (had + defense > room) defense = room - had;
                                 if (had + defense < -room) defense = -room - had;
-                                if (card->defense_modifier + defense - bonus > TABLES_LIMIT_STAT_MAX)
-                                    defense = TABLES_LIMIT_STAT_MAX - card->defense_modifier + bonus;
-                                if (card->defense_modifier + defense - bonus < -TABLES_LIMIT_STAT_MAX)
-                                    defense = -TABLES_LIMIT_STAT_MAX - card->defense_modifier + bonus;
+                                if (card->defense_modifier + defense - bonus > TABLES_LIMIT_BONUS_MAX)
+                                    defense = TABLES_LIMIT_BONUS_MAX - card->defense_modifier + bonus;
+                                if (card->defense_modifier + defense - bonus < -TABLES_LIMIT_BONUS_MAX)
+                                    defense = -TABLES_LIMIT_BONUS_MAX - card->defense_modifier + bonus;
                                 gDuel_wPendingEquipBonus += bonus - (s16)object->position.equip_bonus.limit;
                                 gDuel_wEquipDefenseExtra += defense - bonus;
                                 equip_attack = bonus;
@@ -4649,7 +4655,11 @@ void DuelScene_UpdateCardPlacement(void)
 #endif
                         value = Duel_CalcCardStats(card);
                         gCardPreview_Resources[0].attack = value;
+#ifdef MEMORIES_PC
+                        gCardPreview_Resources[0].defense = (u32)value >> 16;
+#else
                         gCardPreview_Resources[0].defense = value >> 16;
+#endif
                         return;
                     }
                     object->field_60.frames--;
@@ -5167,6 +5177,18 @@ void DuelScene_UpdateCardMove(void)
         gDuel_wSceneStateFlags = 5;
         card = &gDuel_aCardRecords[slot];
         card->stat_modifier -= gDuel_wPendingEquipBonus * 2;
+#ifdef MEMORIES_PC
+        {
+            /* In 32 bits and held to the signed halfword the bonus is kept
+               in: with a mod's big bonuses a card Spellbinding Circle had
+               lowered went past -32768 and wrapped to a large bonus. Below
+               -32767 the stat is at zero anyway (Duel_CalcCardStats). */
+            s32 modifier = card->stat_modifier;
+            if (modifier < -TABLES_LIMIT_BONUS_MAX) modifier = -TABLES_LIMIT_BONUS_MAX;
+            if (modifier > TABLES_LIMIT_BONUS_MAX) modifier = TABLES_LIMIT_BONUS_MAX;
+            card->stat_modifier = modifier;
+        }
+#endif
 #ifdef MEMORIES_PC
         /* DEF lost what the equips gave it beyond their ATK too
            (duel_scene_card_placement.c). */
@@ -6898,8 +6920,15 @@ s32 Duel_CalcBattleAttack(DuelCardRecord *card, DuelCardRecord *opponent)
 
 s32 Duel_CalcBattleDefense(DuelCardRecord *card, DuelCardRecord *opponent)
 {
+#ifdef MEMORIES_PC
+    /* DEF in the high half, unsigned: past 32767 (a mod's "limits") it sets
+       the packed word's sign bit. */
+    s32 value = (s32)((u32)Duel_CalcCardStats(card) >> 16)
+        + Duel_CalcGuardianStarBonus(card, opponent);
+#else
     s32 value = (Duel_CalcCardStats(card) >> 16)
         + Duel_CalcGuardianStarBonus(card, opponent);
+#endif
 
 #ifdef MEMORIES_PC
     if (value > Tables_StatCap(1)) {
@@ -8663,6 +8692,13 @@ s32 Duel_CalcRankScoreChange(s32 rule, s32 value)
         }
     }
 #endif
+    /* No halfword threshold is above 32767, where a mod's "limits" may take
+       the remaining life points (types.h, LP16): the rule's last one ends the
+       walk there, as the disc's 32767 means it to, rather than go on past
+       the table. Below it nothing changes. */
+    if (value >= 0x7FFF) {
+        return p[DUEL_RANK_SCORE_THRESHOLD_COUNT - 1].score_change;
+    }
     while (1) {
         if (value < p->threshold) {
             return p->score_change;

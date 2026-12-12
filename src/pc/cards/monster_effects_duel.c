@@ -259,11 +259,11 @@ static int life_side(const MonsterEffect *effect, int side, int card_effect)
 static void boost(DuelCardRecord *card, int attack, int defense)
 {
     int room = 2 * Tables_StatCapEither(), had_defense;
-    if (room > TABLES_LIMIT_STAT_MAX) room = TABLES_LIMIT_STAT_MAX;
+    if (room > TABLES_LIMIT_BONUS_MAX) room = TABLES_LIMIT_BONUS_MAX;
     had_defense = card->stat_modifier + card->defense_modifier;
     card->stat_modifier = (s16)clamp(card->stat_modifier + attack, -room, room);
     card->defense_modifier = (s16)clamp(clamp(had_defense + defense, -room, room) - card->stat_modifier,
-                                        -TABLES_LIMIT_STAT_MAX, TABLES_LIMIT_STAT_MAX);
+                                        -TABLES_LIMIT_BONUS_MAX, TABLES_LIMIT_BONUS_MAX);
 }
 
 static void lend_turn(int side)
@@ -747,9 +747,9 @@ void MonsterEffects_Battle(void)
                                                   record, to, gDuel_aCardRecords[to].card_id))
                     continue;
                 S.battle_attack[to] = (short)clamp(S.battle_attack[to] + effect->attack * count,
-                                                   -TABLES_LIMIT_STAT_MAX, TABLES_LIMIT_STAT_MAX);
+                                                   -TABLES_LIMIT_BONUS_MAX, TABLES_LIMIT_BONUS_MAX);
                 S.battle_defense[to] = (short)clamp(S.battle_defense[to] + effect->defense * count,
-                                                    -TABLES_LIMIT_STAT_MAX, TABLES_LIMIT_STAT_MAX);
+                                                    -TABLES_LIMIT_BONUS_MAX, TABLES_LIMIT_BONUS_MAX);
             }
         }
         announce(card, record, MONSTER_WHEN_COMBAT, MEMORIES_AFTER);
