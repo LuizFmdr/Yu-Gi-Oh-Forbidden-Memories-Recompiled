@@ -5,6 +5,9 @@ LUA := $(CORE)/lua/src
 HOST := $(BUILD)/host
 ANDROID := $(BUILD)/android
 PYTHON ?= python3
+NDK_CXX = "$(ANDROID_NDK_HOME)"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android24-clang++
+ANDROID_CXX = $(NDK_CXX) $(FLAGS) -static-libstdc++ -Wl,-z,max-page-size=16384 -Wall -Wextra -Werror
+ANDROID_LIBS = -L$(ANDROID) -locgcore
 FLAGS := -std=c++17 -I$(CORE) -I$(LUA)
 # Mirror the C++ Lua subset in ocgcore/lua/meson.build.
 LUA_LIBS := lapi lauxlib lbaselib lcode lctype ldebug ldo ldump lfunc lgc liolib \
@@ -42,9 +45,9 @@ android: cards
 	"$(ANDROID_NDK_HOME)/ndk-build" -C $(CORE) APP_ABI=arm64-v8a APP_PLATFORM=android-24
 	mkdir -p $(ANDROID)
 	cp $(CORE)/libs/arm64-v8a/libocgcore.so $(ANDROID)/
-	$(ANDROID_NDK_HOME)/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android24-clang++ \
-	    $(FLAGS) -static-libstdc++ -Wl,-z,max-page-size=16384 -Wall -Wextra -Werror \
-	    $(DUEL_SOURCES) -L$(ANDROID) -locgcore -o $(ANDROID)/duel-test
+	$(ANDROID_CXX) $(DUEL_SOURCES) $(ANDROID_LIBS) -o $(ANDROID)/duel-test
+	$(ANDROID_CXX) duel.cpp test_rules.cpp $(ANDROID_LIBS) -o $(ANDROID)/rules-test
+	$(ANDROID_CXX) duel.cpp profile.cpp test_profile.cpp $(ANDROID_LIBS) -o $(ANDROID)/profile-test
 
 $(HOST)/import-test: test_import.c ../src/pc/mods/import.c ../src/pc/mods/json.c ../src/pc/platform/paths.c | $(HOST)
 	$(CC) -D_DARWIN_C_SOURCE -I../src -Wall -Wextra -Werror $^ -lz -o $@

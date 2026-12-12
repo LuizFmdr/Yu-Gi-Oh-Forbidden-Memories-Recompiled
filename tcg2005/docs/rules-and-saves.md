@@ -56,9 +56,11 @@ under `official/c87910978.lua` in that directory. Only the implementation change
 The active player's passcode remains `87910978`. The core accepts Wingman,
 charges 800 LP, moves control to the opponent and returns it in the End Phase.
 
-The selection uses host symlinks and leaves the downloaded tree untouched.
-No external scripts are tracked. A future client must select the historical
-directory explicitly or stage the same mapping when packaging. Other errata,
+The host tests use symlinks, leaving the downloaded tree untouched. The
+[emulator runner](../test_android.sh) stages actual files with the same logical
+names. It compares both script trees and uses the historical selection for
+the CPU and profile tests. An app must select the same mapping when packaging.
+No external scripts are tracked. Other errata,
 priority, damage timing and token producers remain unverified.
 
 ## 2026-12-12 · TCG-only profile v1

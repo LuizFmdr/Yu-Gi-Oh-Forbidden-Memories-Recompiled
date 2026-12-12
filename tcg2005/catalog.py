@@ -171,24 +171,31 @@ def preview(cards, mapping):
                 enabled=False, cards=entries, passwords=shop)
 
 
-def historical_scripts(source, destination):
-    """Select scripts in a fresh host directory without editing the pinned tree."""
+def runtime_scripts(source, *, historical):
+    """Yield the same logical Lua names for a host tree or an Android package."""
     source = source.resolve()
-    for path in [*source.glob("*.lua"), source / "unofficial"]:
-        (destination / path.name).symlink_to(path)
-    official = destination / "official"
-    official.mkdir()
+    for path in sorted(source.glob("*.lua")):
+        yield path.name, path
+    yield "unofficial/proc_unofficial.lua", source / "unofficial/proc_unofficial.lua"
     for code in read_pool():
-        name = f"c{code}.lua"
-        if code in HISTORICAL_SCRIPTS:
+        name = f"official/c{code}.lua"
+        if historical and code in HISTORICAL_SCRIPTS:
             path = source / "pre-errata" / f"c{HISTORICAL_SCRIPTS[code]}.lua"
             if not path.is_file():
                 raise FileNotFoundError(path)
         else:
-            path = source / "official" / name
+            path = source / name
             if not path.is_file():  # Normal Monsters usually have no script.
                 continue
-        (official / name).symlink_to(path)
+        yield name, path
+
+
+def historical_scripts(source, destination):
+    """Select scripts in a fresh host directory without editing the pinned tree."""
+    for name, path in runtime_scripts(source, historical=True):
+        link = destination / name
+        link.parent.mkdir(exist_ok=True)
+        link.symlink_to(path)
 
 
 def runtime_row(runtime, card, limit):

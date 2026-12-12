@@ -1,5 +1,14 @@
 # Native porting log
 
+## 2026-12-12 · Checking rules and saves on Android
+
+The controller and [rules and saves](docs/rules-and-saves.md) changes ran together on macOS ARM64 and an Android 14 ARM64 emulator. The shared [script selector](catalog.py) maps each logical script name to a source file. The Android [test payload](android_test_payload.py) streams ordinary files under those names, so absolute host symlinks never reach the emulator.
+
+* The same Fusion Monster was an invalid Brain Control target with the default script and a valid target with the 2005 selection. The historical test charged 800 LP and returned the monster at the End Phase. Keep this comparison as a check that packaging picked the intended code.
+* Tribute and Polymerization scenarios passed with and without the required materials. Scapegoat created four tokens. Its four helper records are outside the 1,843 release rows and cannot enter decks or inventories.
+* A synthetic collection and both saved builds reloaded, then started a duel. Aborting a replacement write after 32 bytes preserved the previous profile. The synthetic classic save was unchanged. This tests native file handling in a disposable directory. Android app storage, process recovery and the player's disc remain separate checks.
+* These tests use the engine directly. New prompt types still need to pass through the player-facing controller before those cards can join the interactive decks.
+
 ## 2026-12-12 · Full starter duels on two platforms
 
 The [controller and CPU implementation](https://github.com/LuizFmdr/Yu-Gi-Oh-Forbidden-Memories-Recompiled/tree/00c24ca9b707856515738d7810ab34b8368c5d9c/tcg2005) for [#1](https://github.com/LuizFmdr/Yu-Gi-Oh-Forbidden-Memories-Recompiled/issues/1) and [#4](https://github.com/LuizFmdr/Yu-Gi-Oh-Forbidden-Memories-Recompiled/issues/4) was tested at that commit on macOS ARM64 and the Android 14 ARM64 emulator using NDK r29. Both runs initialized 1,820 allowed cards, passed the opening trap and battle scenarios, and produced the same two CPU results.

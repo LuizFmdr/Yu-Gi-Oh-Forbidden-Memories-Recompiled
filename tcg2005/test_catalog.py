@@ -103,6 +103,19 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(tokens, set(catalog.SHEEP_TOKENS))
         self.assertEqual(len(lines), len(self.cards) + len(tokens))
 
+    def test_historical_script_selection(self):
+        scripts = catalog.BUILD / "scripts"
+        default = dict(catalog.runtime_scripts(scripts, historical=False))
+        historical = dict(catalog.runtime_scripts(scripts, historical=True))
+        self.assertEqual(default.keys(), historical.keys())
+        self.assertEqual({name: path for name, path in historical.items() if default[name] != path},
+                         {"official/c87910978.lua": scripts / "pre-errata/c511002995.lua"})
+        for name, source in historical.items():
+            self.assertTrue(source.is_file(), name)
+            self.assertTrue(name.endswith(".lua"))
+            if name.startswith("official/c"):
+                self.assertIn(int(Path(name).stem[1:]), self.dates)
+
     def test_android_zip_and_editor(self):
         archive = catalog.BUILD / f"{catalog.MOD}.zip"
         with ZipFile(archive) as zip_file:
