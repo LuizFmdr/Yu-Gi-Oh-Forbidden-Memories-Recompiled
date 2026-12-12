@@ -137,6 +137,22 @@ uint32_t Duel::count(uint8_t player, uint32_t location) const {
     return OCG_DuelQueryCount(handle, player, location);
 }
 
+Message Duel::queryField() const {
+    uint32_t size = 0;
+    auto data = static_cast<const uint8_t*>(OCG_DuelQueryField(handle, &size));
+    if (!data || !size) throw std::runtime_error("Missing field query");
+    return {data, data + size};
+}
+
+Message Duel::queryCard(uint8_t player, uint32_t location, uint32_t sequence) const {
+    constexpr auto flags = QUERY_CODE | QUERY_TYPE | QUERY_LEVEL | QUERY_ATTACK | QUERY_DEFENSE;
+    OCG_QueryInfo info{flags, player, location, sequence, 0};
+    uint32_t size = 0;
+    auto data = static_cast<const uint8_t*>(OCG_DuelQuery(handle, &size, &info));
+    if (!data || !size) throw std::runtime_error("Missing card query");
+    return {data, data + size};
+}
+
 Step Duel::advance() {
     if (awaiting || finished) throw std::logic_error("Duel is waiting or finished");
     Step step{};
@@ -153,11 +169,13 @@ Step Duel::advance() {
             data += 4;
             if (!size || size > left) throw std::runtime_error("Invalid message size");
             step.messages.emplace_back(data, data + size);
+            // API 11 can keep scheduling processors after announcing the result.
+            if (data[0] == MSG_WIN) finished = true;
             data += size;
             left -= size;
         }
-        awaiting = state == OCG_DUEL_STATUS_AWAITING;
-        finished = state == OCG_DUEL_STATUS_END;
+        finished = finished || state == OCG_DUEL_STATUS_END;
+        awaiting = !finished && state == OCG_DUEL_STATUS_AWAITING;
     } while (!awaiting && !finished);
     step.finished = finished;
     return step;

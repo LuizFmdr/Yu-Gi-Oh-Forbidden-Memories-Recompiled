@@ -48,6 +48,9 @@ public:
     void answer(const Message& bytes);
     uint32_t count(uint8_t player, uint32_t location) const;
 private:
+    friend class Controller;
+    Message queryField() const;
+    Message queryCard(uint8_t player, uint32_t location, uint32_t sequence) const;
     const Catalog& catalog;
     std::string scripts;
     std::string error;
