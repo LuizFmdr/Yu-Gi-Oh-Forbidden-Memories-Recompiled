@@ -1,6 +1,6 @@
 /* AI trace: does the opponent's thinking time change what it decides?
  *
- * AiScript_Run (src/game/ai_script_vm.c) yields to the next frame once
+ * AiScript_Run (src/game/ai_script.c) yields to the next frame once
  * VSync(1) reports 240 lines, so a slower machine spreads a decision over
  * more frames. The decision could only change if other code drew from rand()
  * in those frames, between two of the AI's own draws.

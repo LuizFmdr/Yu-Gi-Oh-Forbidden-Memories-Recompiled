@@ -150,8 +150,23 @@ void AiScript_Init(u8 *script)
     gAiScript_State.script_cursor = script;
 }
 
+#ifdef MEMORIES_PC
+/* The least commands the CPU runs in a frame. On the console VSync(1) tells
+ * how much of the frame is gone; the port's counts whole VBlanks, so on a
+ * computer that is already late when the CPU thinks, every frame stopped
+ * after one command, and a choice of 340 took as many frames (#568). A
+ * replay's clock is stepped and is never late: there the frame ends where it
+ * did when the replay was made. Nor more than three VBlanks of thinking a
+ * frame: with a mod's many fusions one command can be long. */
+#include "pc/platform/platform.h"
+#define AI_SCRIPT_FRAME_COMMANDS 32
+#endif
+
 s32 AiScript_Run(void)
 {
+#ifdef MEMORIES_PC
+    s32 commands = 0, spent, late = 0;
+#endif
     for (;;) {
         s32 idx;
         AiScriptHandler TRANSLATED_G32 handler;
@@ -167,7 +182,15 @@ s32 AiScript_Run(void)
             return 3;
         if (handler == AiScript_PlayFieldCard)
             return 2;
+#ifdef MEMORIES_PC
+        spent = VSync(1);
+        if (spent >= 0xF0 && commands++ == 0)
+            late = spent;
+        if (spent >= 0xF0 && (Platform_VirtualClock() || commands >= AI_SCRIPT_FRAME_COMMANDS ||
+                              spent - late >= 3 * 263))
+#else
         if (VSync(1) >= 0xF0)
+#endif
             break;
     }
 
