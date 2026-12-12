@@ -10,11 +10,13 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 from pathlib import Path
+import re
 import shutil
+import struct
 import subprocess
 
-from . import art, card_icons, card_text, compat, manifest, packs, pngio, ttf, ui_assets
-from .ui_tab import (FRAME_IMAGE_DIR, GAME_H, GAME_W, ColorButton, ElementList, StageView, as_int, ensure, import_image,
+from . import art, card_icons, card_text, compat, file_dialogs, manifest, packs, pngio, ttf, ui_assets
+from .ui_tab import (FRAME_IMAGE_DIR, GAME_H, GAME_W, ColorButton, ElementList, StageView, as_int, ensure, image_bytes, import_image,
                      mod_image, section, set_member, sized)
 from .widgets import CardField, px
 from .gamedata import TYPE_NAMES
@@ -80,6 +82,8 @@ MOVABLE = {"title", "art", "stars", "attribute", "spell_icon", "atk", "def", "at
 # mask on a frame of the mod's own, so its color is the one picked; the rest
 # are the game's or the mod's pictures, which a color can only darken.
 TINTED = ("title", "atk", "def", "atk_label", "dfd_label", "stars", "attribute", "spell_icon")
+FONT_SIZES = (6, 20)    # a name font's height in plate pixels (card_layout.c); the game's own is 13
+FONT_STARTS = (b"\x00\x01\x00\x00", b"true", b"OTTO", b"ttcf")
 TINT_FULL = 0x80        # a channel's "as it is": 0x80 in the manifest, 255 in the editor
 WHITE = 0xFFFFFF
 
@@ -244,7 +248,7 @@ def title_face():
     return None
 
 
-def title_plate_picture(text, width, height, color):
+def title_plate_picture(text, width, height, color, own=None, pixels=13):
     """The HD title sprite the game makes for a card name.
 
     This deliberately does *not* use the port's general HD UI font.  Card
@@ -255,11 +259,11 @@ def title_plate_picture(text, width, height, color):
     if not text:
         return None
     try:
-        face = title_face()
+        face = own or title_face()
         if face is None:
             return None
         factor = 4
-        inks = packs.name_plate_inks(text, face, factor)
+        inks = packs.name_plate_inks(text, face, factor, pixels if own else 13)
     except (ttf.FontError, OSError, ValueError, IndexError, KeyError):
         return None
     if inks is None:
@@ -428,6 +432,22 @@ class FramesPage(ttk.Frame):
         actions.grid(row=5, column=1, sticky="w", pady=(7, 2))
         self.image_name = ttk.Label(form, style="Hint.TLabel", wraplength=px(self, 300))
         self.image_name.grid(row=6, column=1, sticky="w")
+        self.font_label = ttk.Label(form, text="Font")
+        self.font_label.grid(row=10, column=0, sticky="w", padx=(0, 8), pady=(7, 2))
+        fonts = self.font_tools = ttk.Frame(form)
+        fonts.grid(row=10, column=1, sticky="w", pady=(7, 2))
+        ttk.Button(fonts, text="Choose...", command=self.choose_font).pack(side="left")
+        self.remove_font = ttk.Button(fonts, text="Remove", command=lambda: self.set_font(None))
+        self.remove_font.pack(side="left", padx=(4, 0))
+        ttk.Label(fonts, text="Size").pack(side="left", padx=(8, 4))
+        self.font_pixels = tk.StringVar()
+        pixels = ttk.Spinbox(fonts, from_=FONT_SIZES[0], to=FONT_SIZES[1], width=4, textvariable=self.font_pixels,
+                             command=self.typed_font_size)
+        pixels.pack(side="left")
+        pixels.bind("<Return>", lambda e: self.typed_font_size())
+        pixels.bind("<FocusOut>", lambda e: self.typed_font_size())
+        self.font_name = ttk.Label(form, style="Hint.TLabel", wraplength=px(self, 300))
+        self.font_name.grid(row=11, column=1, sticky="w")
         self.color_label = ttk.Label(form, text="Color")
         self.color_label.grid(row=7, column=0, sticky="w", padx=(0, 8), pady=2)
         self.color = ColorButton(form, self.set_color)
@@ -792,7 +812,7 @@ class FramesPage(ttk.Frame):
                 stage.boxes[key] = (x, y, w, h)
                 stage.draggable.add(key)
             elif key == "title":
-                picture = title_plate_picture(text, w, h, color)
+                picture = title_plate_picture(text, w, h, color, self.own_face(), self.font_size())
                 if picture:
                     stage.picture(key, picture, x, y, box=(x, y, w, h), high_quality=True)
                 else:
@@ -891,6 +911,13 @@ class FramesPage(ttk.Frame):
         elif key == "title" and self.keeps_retail_frame(): what_color = "the game's own name is black: no color lightens it"
         else: what_color = ""
         self.color.note.configure(text=what_color)
+        for widget in (self.font_label, self.font_tools, self.font_name):
+            (widget.grid if key == "title" else widget.grid_remove)()
+        font = self.part("title").get("font")
+        self.font_pixels.set(str(self.font_size()))
+        self.remove_font.state(["!disabled"] if font else ["disabled"])
+        self.font_name.configure(text="the game's serif" if not font else
+                                 font if self.own_face() else f"{font} (the game reads it; this preview cannot)")
         self.hidden.set(self.part(key).get("hide") is True)
         self.hide.state(["!disabled"] if spec[4] else ["disabled"])
         image = self.asset(key); self.image_name.configure(text=image or "the game's artwork")
@@ -931,6 +958,52 @@ class FramesPage(ttk.Frame):
 
     def set_hidden(self):
         if not self.loading and SPECS[self.chosen][4]: set_member(self.part(self.chosen, True), "hide", self.hidden.get(), None); self.done()
+
+    def font_size(self):
+        return max(FONT_SIZES[0], min(FONT_SIZES[1], as_int(self.part("title").get("font_size"), 13)))
+
+    def own_face(self):
+        """The style's own font for the name, or None: none, or one the preview's small reader cannot read (the
+        game's reads OpenType too)."""
+        name = self.part("title").get("font")
+        data = image_bytes(self.project, name)
+        if data is None: return None
+        key = ("own", hash(data))
+        if key not in _title_faces:
+            try: _title_faces[key] = ttf.Font(name, data)
+            except (ttf.FontError, struct.error, IndexError, ValueError): _title_faces[key] = None
+        return _title_faces[key]
+
+    def choose_font(self):
+        path = file_dialogs.askopenfilename(parent=self, title="Choose a font",
+                                            filetypes=[("Fonts", "*.ttf *.otf *.ttc"), ("All files", "*")])
+        if not path: return
+        try: data = Path(path).read_bytes()
+        except OSError as problem:
+            messagebox.showerror("FM Editor", str(problem), parent=self); return
+        if data[:4] not in FONT_STARTS:
+            messagebox.showerror("FM Editor", f"{Path(path).name} is not a TrueType or OpenType font.", parent=self)
+            return
+        stem = re.sub(r"[^A-Za-z0-9_-]+", "-", Path(path).stem).strip("-") or "font"
+        suffix = Path(path).suffix.lower() or ".ttf"
+        name, n = f"{FRAME_IMAGE_DIR}/{stem}{suffix}", 2
+        while image_bytes(self.project, name) not in (None, data):
+            name, n = f"{FRAME_IMAGE_DIR}/{stem}-{n}{suffix}", n + 1
+        self.project.files[name] = data
+        self.set_font(name)
+
+    def set_font(self, name):
+        part = self.part("title", True)
+        set_member(part, "font", name)
+        if not name: part.pop("font_size", None)
+        self.done()
+
+    def typed_font_size(self):
+        if self.loading or self.project is None or self.chosen != "title" or not self.part("title").get("font"): return
+        try: value = int(self.font_pixels.get())
+        except ValueError: return
+        set_member(self.part("title", True), "font_size", max(FONT_SIZES[0], min(FONT_SIZES[1], value)), 13)
+        self.done()
 
     def set_color(self, value):
         if self.loading or self.project is None or self.chosen not in TINTED: return

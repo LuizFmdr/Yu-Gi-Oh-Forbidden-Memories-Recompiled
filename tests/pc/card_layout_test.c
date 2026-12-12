@@ -1267,14 +1267,35 @@ static void a_styles_art_is_for_spells_too(void)
     CardLayout_SetCard(0);
     p = CardLayout_Part(CARD_LAYOUT_ART);
     CHECK(p.x == 15 && p.y == 40 && p.w == 110 && p.h == 0x60);
-    fake_frame_style[0] = "both";
+    snprintf(fake_frame_style[0], sizeof(fake_frame_style[0]), "%s", "both");
     CardLayout_SetCard(0);
     p = CardLayout_Part(CARD_LAYOUT_ART);
     CHECK(p.x == 21 && p.y == 22);
-    fake_frame_style[0] = "none";
+    snprintf(fake_frame_style[0], sizeof(fake_frame_style[0]), "%s", "none");
     CardLayout_SetCard(0);
     p = CardLayout_Part(CARD_LAYOUT_ART);
     CHECK(p.x == 3 && p.y == 4);
+    reset();
+}
+
+/* The card's name in a style's own font: the style's "title", else the layout's; its size 6 to 20, 13 left out. */
+static void a_style_names_its_font(void)
+{
+    int size = 0, mod = -1;
+
+    reset();
+    CHECK(!*CardLayout_TitleFont(0, &size, &mod) && size == 13);
+    add_mod("x", "/mods/x",
+            "{\"id\": \"x\", \"card_layout\": {\"frame_styles\": {"
+            "\"own\": {\"image\": \"f.png\", \"hand_color\": \"pink\", \"title\": {\"font\": \"a/b.ttf\", \"font_size\": 99}},"
+            "\"out\": {\"image\": \"f.png\", \"hand_color\": \"pink\", \"title\": {\"font\": \"../b.ttf\"}},"
+            "\"none\": {\"image\": \"f.png\", \"hand_color\": \"pink\"}}, \"default_style\": \"own\"}}",
+            1, "full_bleed", 1);
+    CHECK(!strcmp(CardLayout_TitleFont(0, &size, &mod), "/mods/x/a/b.ttf") && size == 20 && mod == 0);
+    snprintf(fake_frame_style[0], sizeof(fake_frame_style[0]), "%s", "out");
+    CHECK(!*CardLayout_TitleFont(0, &size, &mod) && notes == 1);
+    snprintf(fake_frame_style[0], sizeof(fake_frame_style[0]), "%s", "none");
+    CHECK(!*CardLayout_TitleFont(0, &size, &mod) && size == 13);
     reset();
 }
 
@@ -1564,6 +1585,7 @@ int main(void)
     frame_box_is_bounded();
     movable_parts_can_hide();
     a_styles_art_is_for_spells_too();
+    a_style_names_its_font();
     type_label_replaces_and_hides();
     styles_only_does_not_shadow();
     style_owner_gate();

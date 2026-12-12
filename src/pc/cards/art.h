@@ -89,6 +89,13 @@ int CardArt_TitleFromName(const char *name, unsigned char *plate);
  * CARD_TITLE_HEIGHT * factor into `indices`, `pitch` bytes a row: what HD
  * text draws a card's title from (hd_text.h). 0 when no serif font. */
 int CardArt_TitlePicture(const char *name, int factor, unsigned char *indices, int pitch);
+/* The same two in the font of the file `font` (a path), `size` pixels high
+ * where the plates' serif is 13. A letter it lacks is the serif's. 0 when
+ * the file is no font. */
+int CardArt_TitleFromNameIn(const char *font, int size, const char *name, unsigned char *plate);
+int CardArt_TitlePictureIn(const char *font, int size, const char *name, int factor, unsigned char *indices,
+                           int pitch);
+int CardArt_FontOpens(const char *font);
 /* The serif face the plates are set in (an FT_Face), opened the first time;
  * NULL when there is none. The duel's Magic, Equip, Trap and Ritual are set
  * in it too (hd_text.h). */

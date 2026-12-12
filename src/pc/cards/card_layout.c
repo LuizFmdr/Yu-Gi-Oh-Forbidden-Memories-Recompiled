@@ -88,7 +88,7 @@ static void mod_file(int mod, const char *file, const char *what, char *out, siz
     out[0] = 0;
     if (file && *file) {
         if (!Paths_Contained(file) || snprintf(out, size, "%s/%s", Mods_Directory(mod), file) >= (int)size) {
-            Mods_Note(Mods_Id(mod), "card_layout: %s \"image\" \"%s\" is outside the mod", what, file);
+            Mods_Note(Mods_Id(mod), "card_layout: %s: \"%s\" is outside the mod", what, file);
             out[0] = 0;
         }
     }
@@ -928,6 +928,21 @@ int CardLayout_TitleStyled(int card_id)
     /* Only a full-bleed style, as the low-resolution title mask (func_80028B08.c) */
     if (!resolve_style(card_id, &style, 0, &owner_mod) || !style.full_bleed) return 0;
     return layout_part(style_node_of(&style, owner_mod), layout_of(owner_mod), "title") != NULL;
+}
+
+const char *CardLayout_TitleFont(int card_id, int *size, int *mod)
+{
+    static char path[1024];
+    CardLayoutFrameStyle style;
+    const JsonValue *title;
+
+    path[0] = 0;
+    *size = CARD_LAYOUT_TITLE_FONT_SIZE;
+    if (!resolve_style(card_id, &style, 0, mod)) return path;
+    title = layout_part(style_node_of(&style, *mod), layout_of(*mod), "title");
+    mod_file(*mod, Json_String(Json_Member(title, "font"), NULL), "\"title\" \"font\"", path, sizeof(path));
+    *size = bounded_coordinate(title, "font_size", CARD_LAYOUT_TITLE_FONT_SIZE, 6, 20);
+    return path;
 }
 
 int CardLayout_StarsCentered(void)

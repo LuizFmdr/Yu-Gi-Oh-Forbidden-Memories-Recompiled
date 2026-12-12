@@ -193,6 +193,7 @@ checked as well, when it starts.
 | 27 | the release after v0.3.0 | a frame style's `stars` picture, `game_frame` and `parts_over_art`, a `color` on the ATK/DFD labels and digit strips, and a card's `art_transparent` (card_layout, [Frame styles](#frame-styles-and-the-rules-that-pick-them)); a `card_layout` of `frame_styles` alone, which no longer replaces another mod's layout ([Layouts of several mods](#layouts-of-several-mods)) |
 | 31 | the release after v0.3.0 | a variant of a card another entry added: its `copy` is that card's identity, `"mod-id:key"` ([Variants](more-cards.md#variants-alternate-versions-of-a-card)) |
 | 32 | the release after v0.3.0 | a card's `finish`, a foil shimmer over the card in its big view ([The manifest](more-cards.md#the-manifest)) |
+| 33 | the release after v0.3.0 | a frame style's own font for the card's name: `title`'s `font` and `font_size` ([Card layout](#card-layout-repositioning-or-hiding-the-big-card-display)) |
 
 The FM Editor writes `min_api` on save as the lowest one of these that has
 everything the mod uses, never lowering one written higher, and its Mod
@@ -1629,6 +1630,18 @@ FM Editor's Frames page has a color box that writes it. `atk`, `def`,
 `color` too; theirs multiplies the picture's own, so it darkens or tints it.
 On the game's own frame the name is the game's black one, which no color
 lightens.
+
+The same object takes a `font`, a TrueType or OpenType file in the mod's
+folder, for the names of the cards the style draws, and a `font_size` from 6
+to 20 (13 when left out, the height of the game's own):
+
+```json
+"title": {"x": 12, "y": 14, "font": "frames/my-font.ttf", "font_size": 12}
+```
+
+A name too long for the plate is squeezed into it, as the game's are, and a
+letter the font lacks comes from the usual one. A card whose entry gives a
+`title` PNG keeps it. Ship only a font whose license lets you.
 
 Any movable card part can be left out with `"hide": true`: `title`, `art`,
 `attribute` (or a spell style's `spell.icon`), `stars`, `atk` and `def`

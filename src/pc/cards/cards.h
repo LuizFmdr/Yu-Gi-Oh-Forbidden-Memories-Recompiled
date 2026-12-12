@@ -276,6 +276,10 @@ void Cards_ArtShownLoaded(const unsigned short *ids, int count);
  * its title alone). An id of 0 disarms it. */
 void Cards_OverrideArt(int id, const unsigned char *record, const unsigned char *plate);
 int Cards_ArtOverridden(void);
+/* The same, left for Cards_ArtOverridden to take. */
+int Cards_ArtOverrideFired(void);
+/* Whether the card's name plate is a picture a mod gave ("title"). */
+int Cards_HasTitlePicture(int id);
 void Cards_PatchThumbnail(int id, unsigned char *block);
 
 /* "field_art" (notes/more-cards.md): a card's picture for its cutout on the

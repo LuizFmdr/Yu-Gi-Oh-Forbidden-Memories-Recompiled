@@ -349,6 +349,7 @@ static int art_handles[CARD_TABLE_ID_END]; /* card_art_cache.h: read when the ca
 static int art_bigger; /* some PNG is bigger than the console's picture (add_full_picture) */
 static unsigned char art_parts[CARD_TABLE_ID_END];
 static unsigned char *plates[CARD_TABLE_ID_END];
+static unsigned char plate_pictures[CARD_TABLE_ID_END];   /* 1: the plate is a "title" PNG, not a name set here */
 /* Field-only artwork ("field_art"): a card's picture and CLUT (art.h's
  * CARD_ART_PIXELS/CARD_ART_CLUT layout) for its cutout on the duel field
  * alone (mods/3d-monsters/field_art.c). Never patched into a card's own
@@ -2043,6 +2044,7 @@ static void add_entry(const char *mod, const char *directory, int index, const J
         art_handles[id] = parts ? art_handle : variant_of_mod_card ? art_handles[base] : 0;
         art_parts[id] = (unsigned char)(parts ? parts : variant_of_mod_card ? art_parts[base] : 0);
         field_art_records[id] = field_art_record ? field_art_record : variant_of_mod_card ? field_art_records[base] : NULL;
+        plate_pictures[id] = title ? 1 : variant_of_mod_card && !(name && *name) ? plate_pictures[base] : 0;
         if (title) {
             plates[id] = title;
         } else if (name && *name && (!named_plate || strstr(name, "{n}") || strstr(name, "{id}"))) {
@@ -2782,6 +2784,18 @@ void Cards_OverrideArt(int id, const unsigned char *record, const unsigned char 
     override_id = id;
     override_record = record;
     override_plate = plate;
+}
+
+int Cards_ArtOverrideFired(void)
+{
+    return override_fired;
+}
+
+int Cards_HasTitlePicture(int id)
+{
+    if (!Cards_Valid(id)) return 0;
+    if (!plates[id]) id = Cards_BaseId(id);
+    return plates[id] && plate_pictures[id];
 }
 
 int Cards_ArtOverridden(void)

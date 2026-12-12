@@ -1269,11 +1269,12 @@ def serif_path():
     return None
 
 
-def name_plate_inks(name: str, font=None, factor=1):
+def name_plate_inks(name: str, font=None, factor=1, pixels=13):
     """The 96x14 plate inks the game makes of a name (art.c set_name and
     CardArt_TitleFromName, closely): Times at 13 pixels, the baseline under
     row 11, from column 3, a name wider than 90 pixels squeezed.  ``factor``
-    makes the identical plate at an integer internal resolution for previews.
+    makes the identical plate at an integer internal resolution for previews;
+    ``pixels`` is a frame style's "font_size" for a font of its own.
     None is returned when no serif face is found."""
     from . import art, ttf
     if font is None:
@@ -1289,7 +1290,7 @@ def name_plate_inks(name: str, font=None, factor=1):
     except (TypeError, ValueError):
         factor = 1
     width = 96 * factor
-    size, wide, height = 13 * factor, 512 * factor, 14 * factor
+    size, wide, height = pixels * factor, 512 * factor, 14 * factor
     baseline, left, room = 11 * factor, 3 * factor, 90 * factor
     line = bytearray(wide * height)
     pen, low, high = left, wide, -1

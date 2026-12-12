@@ -750,6 +750,37 @@ class UiTabTest(GuiCase):
         self.assertEqual(self.app.project.info.settings, [])
         self.assertEqual(info.settings.get("1.0", "end").strip(), "[ not json")      # the modder's text stays
 
+    def test_frames_name_color_and_font(self):
+        """The card name's color is the one picked (0x80 is a channel's whole in the manifest), and its font a file
+        put in the mod; each put back leaves nothing."""
+        page = self.page("frames")
+        page.style_name.set("xyz")
+        page.style(True)["image"] = "frames/f.png"
+        page.chosen = page.list_chosen = "title"
+        page.fill_form()
+        page.color.set(0xFF8000); page.set_color(0xFF8000)
+        self.assertEqual(page.part("title"), {"color": {"r": 128, "g": 64, "b": 0}})
+        page.fill_form()
+        self.assertEqual(page.color.value, 0xFF8000)
+        page.set_color(0xFFFFFF)
+        self.assertEqual(page.part("title"), {})
+        font = self.folder / "My Font!.otf"
+        font.write_bytes(b"OTTO" + bytes(60))
+        with self.choose(font):
+            page.choose_font()
+        self.assertEqual(page.part("title"), {"font": "frames/My-Font.otf"})
+        self.assertIn("frames/My-Font.otf", self.app.project.files)
+        page.paint()                                # drawn in the game's serif: the preview cannot read this one
+        page.font_pixels.set("99"); page.typed_font_size()
+        self.assertEqual(page.part("title")["font_size"], 20)
+        page.set_font(None)
+        self.assertEqual(page.part("title"), {})
+        font.write_bytes(b"nothing")
+        with self.choose(font), mock.patch("fm_editor.ui_frames.messagebox.showerror") as said:
+            page.choose_font()
+        said.assert_called_once()
+        self.assertEqual(page.part("title"), {})
+
     def test_frames_label_on_the_games_own_frame(self):
         """A style with no frame image keeps retail's frame, and the game
         draws retail's ATK/DFD caption there until a picture replaces it: the

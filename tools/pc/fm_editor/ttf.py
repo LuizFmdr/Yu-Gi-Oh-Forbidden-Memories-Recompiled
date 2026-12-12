@@ -23,10 +23,11 @@ class FontError(Exception):
 class Font:
     """One face of a TrueType file."""
 
-    def __init__(self, path):
+    def __init__(self, path, data=None):
+        """The file `path`, or its bytes when the caller has them."""
         self.path = Path(path)
         try:
-            data = self.path.read_bytes()
+            data = self.path.read_bytes() if data is None else data
         except OSError as problem:
             raise FontError(f"{self.path.name}: {problem.strerror or problem}") from None
         self.data = data

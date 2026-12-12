@@ -19,7 +19,7 @@ from pathlib import Path
 from .gamedata import FRAME_COLOR_NAMES, TYPE_MAGIC
 from .model import type_named
 
-HOST_API = 32
+HOST_API = 33
 
 # The release each mod API first shipped in, for the hints. An API past the
 # last listed is newer than every release.
@@ -291,6 +291,12 @@ def features(manifest: dict, project=None) -> list:
     for entry in _entries(manifest.get("cards")):
         if "finish" in entry:
             add(32, "a card's foil finish (\"finish\")")
+    # --- API 33 -------------------------------------------------------------
+    for node, where in [(layout, "")] + [(style, "a frame style's ") for style in
+                                          (styles.values() if isinstance(styles, dict) else ())]:
+        title = node.get("title") if isinstance(node, dict) else None
+        if isinstance(title, dict) and title.get("font"):
+            add(33, "a font for %sname (\"title\" \"font\")" % (where or "the card's "))
     return out
 
 
