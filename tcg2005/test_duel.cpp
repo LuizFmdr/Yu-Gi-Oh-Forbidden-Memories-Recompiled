@@ -1,4 +1,6 @@
 #include "controller_protocol.h"
+#include "cpu.h"
+#include "starter_decks.h"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -13,24 +15,16 @@ void check(bool value, const std::string& message) {
     if (!value) throw std::runtime_error(message);
 }
 
-Deck fixture(Cards opening) {
-    // Keep the first six fixed, fill to 40 with low-level Normal Monsters.
-    for (auto code : {2311603, 2468169, 3134241, 3573512, 4042268, 4920010, 5265750,
-                      5388481, 5434080, 5464695, 5818798, 7459013, 8508055, 8715625})
-        for (int i = 0; i < 3 && opening.size() < 40; ++i) opening.push_back(code);
-    return {opening, {}};
-}
-
 void testLimits(const Catalog& catalog) {
     for (Cards illegal : {Cards{55144522}, Cards{torrent, torrent}, Cards{70368879, 70368879, 70368879},
                           Cards{76812113, 91932350, 27927359, 54415063},
                           Cards{wingman}, Cards{10000000}}) {
         try {
-            catalog.validate(fixture(illegal));
+            catalog.validate(starterDeck(illegal));
             throw std::runtime_error("Accepted illegal deck with " + std::to_string(illegal[0]));
         } catch (const std::invalid_argument&) {}
     }
-    Deck deck = fixture({torrent, 70368879, 70368879});
+    Deck deck = starterDeck({torrent, 70368879, 70368879});
     deck.fusion = {wingman};
     catalog.validate(deck);
 }
@@ -46,12 +40,12 @@ void testInitializers(const Catalog& catalog, const char* scripts) {
         check(catalog.lookup(code, card), "Missing catalog entry");
         (card.type & TYPE_FUSION ? deck.fusion : deck.main).push_back(code);
         if (deck.main.size() == 40) {
-            Duel duel(catalog, scripts, deck, fixture({}), 1);
+            Duel duel(catalog, scripts, deck, starterDeck({}), 1);
             deck = {};
         }
     }
-    deck.main = fixture(deck.main).main;
-    Duel last(catalog, scripts, deck, fixture({}), 1);
+    deck.main = starterDeck(deck.main).main;
+    Duel last(catalog, scripts, deck, starterDeck({}), 1);
     std::cout << "Initialized " << allowed.size() << " eligible cards in ocgcore.\n";
 }
 
@@ -108,9 +102,8 @@ void testProtocol() {
 }
 
 void scenario(const Catalog& catalog, const char* scripts) {
-    auto first = fixture({avian, torrent, cyber, 58932615, 84327329, sparkman});
-    auto second = fixture({cyber, sparkman, avian, 58932615, 84327329, 11091375});
-    Controller game(catalog, scripts, first, second, 20051231);
+    auto decks = starterDecks();
+    Controller game(catalog, scripts, decks[0], decks[1], 20051231);
     auto opening = game.view(0);
     check(opening.turn == 1 && opening.phase == PHASE_MAIN1 && opening.turnPlayer == 0
           && opening.actor == 0 && opening.players[0].lp == 8000, "Bad opening state");
@@ -146,11 +139,15 @@ void scenario(const Catalog& catalog, const char* scripts) {
     check(chain.turn == 2 && chain.turnPlayer == 1 && chain.actor == 0
           && chain.choices.size() == 2 && find(chain, Action::Activate, torrent)
           && game.view(1).choices.empty(), "Missing or exposed optional trap");
+    check(chooseCpu(chain) == find(chain, Action::Pass), "CPU should wait with equal rows");
     play(game, 0, Action::Pass);
     check(game.view(1).players[1].monsters[0].code == cyber, "Cyber Dragon missing");
     play(game, 1, Action::Summon, sparkman);
     check(!find(game.view(1), Action::Place, 0, 0), "Occupied zone offered");
     play(game, 1, Action::Place, 0, 1);
+    auto secondWindow = game.view(0);
+    check(chooseCpu(secondWindow) == find(secondWindow, Action::Activate, torrent),
+          "CPU missed the two-for-one trap");
     play(game, 0, Action::Activate, torrent);
     auto resolved = game.view(1);
     check(resolved.actor == 1 && resolved.phase == PHASE_MAIN1, "No return to Main Phase");
@@ -165,8 +162,8 @@ void scenario(const Catalog& catalog, const char* scripts) {
 
 void testTributes(const Catalog& catalog, const char* scripts) {
     for (int count : {1, 5}) {
-        auto first = fixture({cyber, avian});
-        Controller game(catalog, scripts, first, fixture({}), 17);
+        auto first = starterDeck({cyber, avian});
+        Controller game(catalog, scripts, first, starterDeck({}), 17);
         for (int i = 0; i < count; ++i) {
             play(game, 0, Action::Summon, first.main[i + 1]);
             play(game, 0, Action::Place, 0, i);
@@ -183,8 +180,32 @@ void testTributes(const Catalog& catalog, const char* scripts) {
     }
 }
 
+void testPositions(const Catalog& catalog, const char* scripts) {
+    auto decks = starterDecks();
+    Controller game(catalog, scripts, decks[0], decks[1], 71);
+    play(game, 0, Action::ShuffleHand);
+    check(!find(game.view(0), Action::ShuffleHand), "Hand shuffle still enabled");
+    play(game, 0, Action::SetMonster, avian);
+    play(game, 0, Action::Place, 0, 1);
+    play(game, 0, Action::EndTurn);
+    play(game, 1, Action::SpecialSummon, cyber);
+    play(game, 1, Action::Place, 0, 2);
+    auto positions = game.view(1).choices;
+    auto defense = std::find_if(positions.begin(), positions.end(), [](const Choice& choice) {
+        return choice.action == Action::Position && choice.position == POS_FACEUP_DEFENSE;
+    });
+    check(defense != positions.end() && game.submit(1, defense->id), "No defense choice");
+    check(game.view(0).players[1].monsters[2].position == POS_FACEUP_DEFENSE, "Bad stance");
+    play(game, 1, Action::EndTurn);
+    play(game, 0, Action::Reposition, avian);
+    check(game.view(1).players[0].monsters[1].code == avian, "Flip summon not visible");
+    play(game, 0, Action::EndTurn);
+    play(game, 1, Action::Reposition, cyber);
+    check(game.view(0).players[1].monsters[2].position == POS_FACEUP_ATTACK, "Bad stance change");
+}
+
 void battle(const Catalog& catalog, const char* scripts) {
-    Controller game(catalog, scripts, fixture({avian}), fixture({cyber, 11091375}), 42);
+    Controller game(catalog, scripts, starterDeck({avian}), starterDeck({cyber, 11091375}), 42);
     play(game, 0, Action::SetMonster, avian);
     play(game, 0, Action::Place, 0, 3);
     play(game, 0, Action::EndTurn);
@@ -201,6 +222,9 @@ void battle(const Catalog& catalog, const char* scripts) {
           && !find(targets, Action::Target, avian), "Revealed attack target");
     for (const auto& c : targets.choices)
         check(c.label.find(std::to_string(avian)) == std::string::npos, "Hidden code in label");
+    play(game, 1, Action::Cancel);
+    play(game, 1, Action::Attack, cyber);
+    check(!game.submit(1, find(targets, Action::Target)), "Reused target from cancelled attack");
     play(game, 1, Action::Target, 0, 3);
     play(game, 1, Action::Attack, 11091375);
     auto damaged = game.view(1);
@@ -226,6 +250,81 @@ void battle(const Catalog& catalog, const char* scripts) {
           "Missing final result or accepted input after victory");
     std::cout << "Battle: hidden target, direct attacks, discard, player 2 wins on turn 6.\n";
 }
+
+void compareChoices(const BoardView& left, const BoardView& right, Action expected) {
+    check(left.choices.size() == right.choices.size(), "Hidden cards changed legal moves");
+    for (size_t i = 0; i < left.choices.size(); ++i) {
+        const auto& a = left.choices[i];
+        const auto& b = right.choices[i];
+        check(a.action == b.action && a.label == b.label && a.position == b.position
+              && bool(a.zone) == bool(b.zone)
+              && (!a.zone || (a.zone->player == b.zone->player && a.zone->location == b.zone->location
+                              && a.zone->sequence == b.zone->sequence)), "Different legal choices");
+    }
+    // IDs differ across sessions. Compare which legal action each ID selects.
+    auto first = chooseCpu(left), second = chooseCpu(right);
+    check(first == find(left, expected) && second == find(right, expected),
+          "CPU choice changed with hidden information");
+}
+
+void testHiddenChoices(const Catalog& catalog, const char* scripts) {
+    auto decks = starterDecks();
+    auto changed = decks[0];
+    std::swap(changed.main.at(0), changed.main.at(18)); // 2000 DEF in place of Avian
+    std::swap(changed.main.at(1), changed.main.at(10)); // different hand as well
+    Controller left(catalog, scripts, decks[0], decks[1], 33);
+    Controller right(catalog, scripts, changed, decks[1], 33);
+    check(!right.submit(0, chooseCpu(left.view(0))), "Accepted a choice from another duel");
+    for (auto* game : {&left, &right}) {
+        play(*game, 0, Action::SetMonster, 0, 0);
+        play(*game, 0, Action::Place, 0, 4);
+        play(*game, 0, Action::EndTurn);
+        play(*game, 1, Action::Summon, sparkman);
+        play(*game, 1, Action::Place, 0, 2);
+        play(*game, 1, Action::BattlePhase);
+        auto view = game->view(1);
+        hidden(view.players[0].monsters[4]);
+        for (const auto& card : view.players[0].hand) hidden(card);
+    }
+    auto a = left.view(0).players[0], b = right.view(0).players[0];
+    check(a.hand.front().code != b.hand.front().code && a.monsters[4].defense < 1600
+          && b.monsters[4].defense > 1600, "Hidden test did not change cards");
+    compareChoices(left.view(1), right.view(1), Action::Attack);
+    for (auto* game : {&left, &right})
+        check(game->submit(1, chooseCpu(game->view(1))), "CPU attack rejected");
+    compareChoices(left.view(1), right.view(1), Action::Target);
+}
+
+void cpuMatch(const Catalog& catalog, const char* scripts, uint64_t seed) {
+    auto decks = starterDecks(seed);
+    auto repeat = starterDecks(seed);
+    auto ordered = starterDecks();
+    for (int i : {0, 1}) {
+        check(decks[i].main == repeat[i].main && decks[i].main != ordered[i].main,
+              "Unreproducible shuffle");
+        check(std::is_permutation(decks[i].main.begin(), decks[i].main.end(),
+                                  ordered[i].main.begin(), ordered[i].main.end()), "Deck changed");
+    }
+    Controller game(catalog, scripts, decks[0], decks[1], seed);
+    for (int moves = 0; moves < 1024; ++moves) {
+        auto view = game.view(0);
+        if (view.result) {
+            auto result = *view.result;
+            check(result.winner < 2 && result.reason == 1 && view.players[1 - result.winner].lp == 0,
+                  "Expected a Core-confirmed LP win");
+            if (seed == 20051231)
+                check(result.winner == 0 && view.turn == 9, "Seeded result changed");
+            std::cout << "CPU seed " << seed << ": player " << int(result.winner + 1)
+                      << " won on turn " << view.turn << " after " << moves << " decisions.\n";
+            return;
+        }
+        check(view.actor.has_value(), "Missing decision during CPU match");
+        if (*view.actor == 1) view = game.view(1);
+        auto id = chooseCpu(view);
+        check(game.submit(view.viewer, id), "CPU submitted an invalid choice");
+    }
+    throw std::runtime_error("Stalled CPU match for seed " + std::to_string(seed));
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -238,6 +337,10 @@ int main(int argc, char** argv) {
         scenario(catalog, argv[2]);
         battle(catalog, argv[2]);
         testTributes(catalog, argv[2]);
+        testPositions(catalog, argv[2]);
+        testHiddenChoices(catalog, argv[2]);
+        cpuMatch(catalog, argv[2], 20051231);
+        cpuMatch(catalog, argv[2], 3);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

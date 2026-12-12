@@ -82,7 +82,8 @@ void Controller::readField() {
     in.word(); // duel options
     for (uint8_t p : {0, 1}) {
         auto& side = board.players[p];
-        side.lp = in.read<int32_t>();
+        // Core can report a negative total after lethal damage.
+        side.lp = std::max<int32_t>(0, in.read<int32_t>());
         // Core always serializes seven monster and eight spell slots. The
         // starters use only the first five of each row.
         auto row = [&](auto& slots, uint8_t location, unsigned capacity) {

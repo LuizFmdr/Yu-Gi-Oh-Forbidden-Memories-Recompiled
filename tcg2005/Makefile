@@ -12,8 +12,8 @@ LUA_LIBS := lapi lauxlib lbaselib lcode lctype ldebug ldo ldump lfunc lgc liolib
             ltable ltablib ltm lundump lvm lzio
 OBJS := $(patsubst $(CORE)/%.cpp,$(HOST)/%.o,$(wildcard $(CORE)/*.cpp)) \
         $(LUA_LIBS:%=$(HOST)/%.o)
-DUEL_SOURCES := duel.cpp controller.cpp controller_protocol.cpp test_duel.cpp
-DUEL_HEADERS := duel.h controller.h controller_protocol.h
+DUEL_SOURCES := duel.cpp controller.cpp controller_protocol.cpp starter_decks.cpp cpu.cpp test_duel.cpp
+DUEL_HEADERS := duel.h controller.h controller_protocol.h starter_decks.h cpu.h
 .PHONY: test cards android
 
 test: cards $(HOST)/duel-test $(HOST)/import-test

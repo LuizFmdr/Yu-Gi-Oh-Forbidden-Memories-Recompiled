@@ -32,11 +32,35 @@ Serialize calls on one thread. The separate low-level `Duel` API remains availab
   The decoder covers the starter decks, including a single tribute, target or
   hand-limit discard. Unsupported prompts and multi-card selections raise errors.
 
+## Starter decks and CPU
+
+Include `controller.h`, `starter_decks.h` and `cpu.h`. Link the corresponding
+sources plus `controller_protocol.cpp`, `duel.cpp` and the pinned Core. Calling
+`starterDecks()` gives the scripted trap opening. Pass a seed to shuffle both decks.
+
+```cpp
+using namespace tcg2005;
+auto decks = starterDecks(20051231);
+Controller game(catalog, scripts, decks[0], decks[1], 20051231);
+// Call after each human choice or CPU step. Player 1 is the CPU.
+auto stepCpu = [&game]() {
+    auto snapshot = game.view(1);
+    return snapshot.actor == 1 && game.submit(1, chooseCpu(snapshot));
+};
+```
+
+The CPU uses the actor's snapshot alone. It prefers strong summons, waits for
+the other side to have more monsters before using the trap and attacks weak or
+unknown defenders. With both sides automated, seed `20051231` ends on **turn 9**
+after 47 choices. Core reports an LP win for player 0. The test stops with an
+error on an unsupported decision or after 1,024 choices without a result.
+
 ## What the pinned engine taught us
 
 Core v11 can keep processing after `MSG_WIN`. Stop at the result and query the
-field there. Query buffers expire on the next query. Spell/Trap positions can be
-combined facing masks. Attack targets can contain a face-down card's actual
-passcode, so labels use slot references. Only empty optional chain windows pass
-automatically. A full monster row changes the single-tribute response encoding.
+field there. Clamp negative LP to zero for display. Query buffers expire on the
+next query. Spell/Trap positions can be combined facing masks. Attack targets can
+contain a face-down card's actual passcode, so labels use slot references. Only
+empty optional chain windows pass automatically. A full monster row changes the
+single-tribute response encoding.
 The host suite exercises both encodings, the two-turn trap sequence and a turn-six win.
