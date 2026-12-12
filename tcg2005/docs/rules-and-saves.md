@@ -60,3 +60,76 @@ The selection uses host symlinks and leaves the downloaded tree untouched.
 No external scripts are tracked. A future client must select the historical
 directory explicitly or stage the same mapping when packaging. Other errata,
 priority, damage timing and token producers remain unverified.
+
+## 2026-12-12 · TCG-only profile v1
+
+Run the [profile tests](../test_profile.cpp) independently after fetching, or run
+all three targets together.
+
+```sh
+make -C tcg2005 -f test_rules.mk -j4 profile
+make -C tcg2005 -f test_rules.mk -j4 test rules profile
+```
+
+[Profile](../profile.h) stores one player's owned counts and named deck lists.
+The caller supplies an existing private TCG directory. Only `tcg2005.profile`
+is used there. There is no classic save reader or writer, automatic migration,
+campaign reward logic or Android screen integration.
+
+* **Format.** Tab-separated fields, LF endings, an initial `TCG2005` and version
+  `1` on the same line, then a `collection` line. Each owned card has an
+  eight-digit passcode and a positive 32-bit unsigned count. Zero copies means
+  the row is absent. A `deck` line with a unique name starts each list, followed
+  by one `main` and one `fusion` line with ordered passcodes, one field per
+  copy. An empty Fusion Deck has just the tag. The final `end` line is mandatory.
+  Disc IDs, script IDs and temporary mod slots have no place in the file.
+* **Validation.** The native catalog enforces the December pool, pile placement,
+  shared alias limits and [October restrictions](../data/october-2005.txt).
+  A player may collect a forbidden card but cannot play it. Tokens cannot be
+  owned. Within each build, every copy must be owned by exact passcode. Other
+  saved builds may reuse the same copies. Rulebook v5.0 (pp. 3–5, 12) requires
+  at least 40 Main cards and keeps Fusion cards separate. The tests reload
+  40/1 and 61/16 builds and start a real host duel with them. No Side Deck
+  or match play is modeled.
+* **Failure handling.** `Profile::load` reports a missing profile.
+  `Profile::read` parses and validates a new value before the caller replaces
+  its current one. Duplicate entries, unknown versions, invalid counts, bad
+  passcodes, incomplete piles, truncation and trailing data fail. Saving
+  validates first, refuses an unrecognized header, writes and syncs a private
+  sibling file, closes it and atomically renames it. A test caps the process's
+  file size at 32 bytes during a replacement. The failed write leaves the old
+  bytes readable and no temporary file behind. A separate synthetic classic
+  save sentinel remains unchanged. Power-loss recovery on Android is untested.
+
+### Retail identities
+
+The catalog produces `tmp/tcg2005/retail.tsv` from the
+[existing disc index](../../notes/card-catalog.csv). Each row pairs a disc ID
+with an eight-digit passcode, `unmatched` or `ambiguous`. An exact password
+takes priority. Only a passwordless row can use a case-insensitive exact name.
+Both directions must be unique. Ambiguity stops preview generation after the
+report is written. The current 722 rows yield 421 unique matches (409 passwords,
+12 names), 301 unmatched and no ambiguities. These counts describe disc rows.
+There are 1,422 TCG entries without disc matches.
+
+`retailInventory` converts explicitly supplied counts into a new inventory.
+It rejects an unknown, unmatched or ambiguous request, including cases where
+some other rows matched successfully. Tests use synthetic counts for disc
+IDs 1, 132 and 703, plus simulated collisions. The passwordless entry 703
+resolves to `76232340`. Disc ID 132 becomes `00032864` with its zeros intact.
+
+### Optional player-owned disc check · pending
+
+1. Back up the player's local data. Use a disposable test slot and the player's
+   own US `SLUS-01411` image. Follow the [preview instructions](../README.md#try-the-preview)
+   to enable the local Normal Monster preview and restart.
+2. Record the test slot's Star Chips and Avian count. Buy `21844576` in the
+   Password shop for one chip. Check the new count and price, add the card
+   to the test deck and complete a classic duel.
+3. Save in the test slot, leave the preview enabled, restart and reload.
+   Verify the card identity, deck and inventory after accounting for duel
+   rewards. Check that any separate TCG profile is byte-for-byte unchanged.
+   Keep the image, saves and generated assets local.
+
+This checks preview persistence under the classic rules. The native profile
+tests do not establish that a retail purchase, duel or reload works on device.

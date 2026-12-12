@@ -57,6 +57,30 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(self.mapping[76232340], 703)  # retail has no password
         self.assertIsNone(self.mapping[21844576])
 
+    def test_retail_report(self):
+        rows = (catalog.BUILD / "retail.tsv").read_text().splitlines()
+        report = dict(row.split("\t") for row in rows)
+        self.assertEqual(len(report), 722)
+        self.assertEqual(report["132"], "00032864")
+        self.assertEqual(report["703"], "76232340")
+        self.assertEqual(Counter(report.values())["unmatched"], 301)
+        self.assertNotIn("ambiguous", report.values())
+
+    def test_ambiguous_retail_rows(self):
+        def row(cid, name, password="N/A"):
+            return dict(id=str(cid), name=name, password=password)
+
+        cards = {1: {"name": "A"}, 2: {"name": "a"}, 3: {"name": "B"}, 4: {"name": "C"}}
+        retail = [row(1, "A"), row(2, "B", "00000003"), row(3, "B", "00000003"),
+                  row(4, "C", "99999999"), row(5, "c")]
+        report = catalog.retail_report(cards, retail)
+        self.assertEqual(report, {1: "ambiguous", 2: "ambiguous", 3: "ambiguous",
+                                  4: "unmatched", 5: "00000004"})
+        self.assertEqual(catalog.retail_mapping(cards, report), {1: None, 2: None, 3: None, 4: 5})
+        for bad in [row(5, "Duplicate"), row(6, "C", "4")]:
+            with self.assertRaises(ValueError):
+                catalog.retail_report(cards, [*retail, bad])
+
     def test_runtime_table(self):
         lines = (catalog.BUILD / "duel.tsv").read_text().splitlines()
         tokens = set()

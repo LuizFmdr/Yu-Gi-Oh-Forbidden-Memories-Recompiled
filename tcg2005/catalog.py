@@ -3,7 +3,7 @@ import argparse
 import csv
 import json
 import sqlite3
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
@@ -103,12 +103,40 @@ def retail_cards():
         return list(csv.DictReader(source))
 
 
-def retail_mapping(cards):
-    retail = retail_cards()
-    by_code = {int(c["password"]): int(c["id"]) for c in retail if c["password"].isdigit()}
-    by_name = {c["name"].casefold(): int(c["id"]) for c in retail if c["password"] == "N/A"}
-    return {code: by_code.get(code) or by_name.get(card["name"].casefold())
-            for code, card in cards.items()}
+def retail_report(cards, retail):
+    """Match disc IDs in both directions. Only passwordless rows may use names."""
+    names = defaultdict(list)
+    for code, card in cards.items():
+        names[card["name"].casefold()].append(code)
+    matches = {}
+    for row in retail:
+        cid, password = int(row["id"]), row["password"]
+        if cid <= 0 or cid in matches:
+            raise ValueError(f"Invalid or duplicate disc ID {cid}")
+        if password == "N/A":
+            candidates = names[row["name"].casefold()]
+        elif len(password) == 8 and password.isascii() and password.isdigit():
+            candidates = [int(password)] if int(password) in cards else []
+        else:
+            raise ValueError(f"Invalid disc password at ID {cid}")
+        matches[cid] = candidates
+    counts = Counter(code for codes in matches.values() for code in codes)
+    result = {}
+    for cid, codes in matches.items():
+        if not codes:
+            result[cid] = "unmatched"
+        elif len(codes) != 1 or counts[codes[0]] != 1:
+            result[cid] = "ambiguous"
+        else:
+            result[cid] = f"{codes[0]:08d}"
+    return result
+
+
+def retail_mapping(cards, report=None):
+    if report is None:
+        report = retail_report(cards, retail_cards())
+    by_code = {int(value): cid for cid, value in report.items() if value.isdigit()}
+    return {code: by_code.get(code) for code in cards}
 
 
 def flag_name(value, names):
@@ -177,7 +205,13 @@ def build(db):
             not c["type"] & TOKEN for c in tokens.values()):
         raise ValueError("Invalid separation of releases and runtime tokens")
     restrictions = limits()
-    mapping = retail_mapping(cards)
+    report = retail_report(cards, retail_cards())
+    with (BUILD / "retail.tsv").open("w") as output:
+        for cid, result in report.items():
+            print(cid, result, file=output, sep="\t")
+    if "ambiguous" in report.values():
+        raise ValueError("Review ambiguous disc matches in retail.tsv before generating a preview")
+    mapping = retail_mapping(cards, report)
     mod = preview(cards, mapping)
     with (BUILD / "duel.tsv").open("w") as runtime, (BUILD / "catalog.csv").open("w") as index:
         writer = csv.writer(index)

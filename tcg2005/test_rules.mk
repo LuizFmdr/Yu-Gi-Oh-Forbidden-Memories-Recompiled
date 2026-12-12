@@ -7,3 +7,12 @@ rules: cards $(HOST)/rules-test
 
 $(HOST)/rules-test: duel.cpp duel.h test_rules.cpp $(OBJS)
 	$(CXX) $(FLAGS) -Wall -Wextra -Werror duel.cpp test_rules.cpp $(OBJS) -o $@
+
+.PHONY: profile
+profile: cards $(HOST)/profile-test
+	@set -e; dir=$$(mktemp -d "$(BUILD)/profile.XXXXXXXX"); \
+	    trap 'rm -rf "$$dir"' EXIT; \
+	    $(HOST)/profile-test $(BUILD)/duel.tsv $(BUILD)/retail.tsv "$$dir" $(BUILD)/scripts
+
+$(HOST)/profile-test: duel.cpp duel.h profile.cpp profile.h test_profile.cpp $(OBJS)
+	$(CXX) $(FLAGS) -Wall -Wextra -Werror duel.cpp profile.cpp test_profile.cpp $(OBJS) -o $@
