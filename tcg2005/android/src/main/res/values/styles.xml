@@ -1,0 +1,10 @@
+<resources>
+    <style name="TableTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:colorAccent">#73F1CE</item>
+        <item name="android:windowBackground">#091522</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:navigationBarColor">#091522</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
