@@ -1082,10 +1082,14 @@ CardLayoutPart CardLayout_Part(CardLayoutElement element)
          * the retail art rectangle.  That makes {"y": 84} a useful
          * position-only override, rather than silently leaving the retail
          * sprite at its original position.  Spell reads "spell"."art"
-         * instead of "art" -- magic/trap/ritual's own art box, not
-         * monster's. */
-        if (spell) part = Json_Member(layout_part(style_node, source.layout, "spell"), "art");
-        else part = layout_part(style_node, source.layout, "art");
+         * first -- magic/trap/ritual's own art box, not monster's. */
+        if (spell) {
+            /* A style's own "art" is its picture's place whatever card wears it, as the FM Editor writes it, unless
+             * the style has a "spell" art too; the layout's shared "art" stays the monsters'. */
+            part = Json_Member(Json_Member(style_node, "spell"), "art");
+            if (!part) part = Json_Member(style_node, "art");
+            if (!part) part = Json_Member(layout_part(style_node, source.layout, "spell"), "art");
+        } else part = layout_part(style_node, source.layout, "art");
         if (full_bleed) {
             if (part) rect(part, &p.x, &p.y, &p.w, &p.h, 0x13, 0x32, 0x66, 0x60);
         }

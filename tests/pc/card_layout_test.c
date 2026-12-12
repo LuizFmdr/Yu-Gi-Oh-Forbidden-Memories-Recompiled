@@ -1250,6 +1250,34 @@ static void movable_parts_can_hide(void)
     CHECK(p.visible && p.x == 80);                  /* style owns its whole part */
 }
 
+/* A style's own "art" is the picture's place on a spell or trap too (the FM Editor writes that key for every
+ * style), after its "spell" art and before the layout's shared one; the layout's shared "art" is the monsters'. */
+static void a_styles_art_is_for_spells_too(void)
+{
+    CardLayoutPart p;
+
+    reset();
+    fake_card_type[0] = CARD_TYPE_TRAP;
+    add_mod("x", "/mods/x",
+            "{\"id\": \"x\", \"card_layout\": {\"art\": {\"x\": 1, \"y\": 2}, \"spell\": {\"art\": {\"x\": 3, \"y\": 4}},"
+            "\"frame_styles\": {\"own\": {\"image\": \"f.png\", \"hand_color\": \"pink\", \"art\": {\"x\": 15, \"y\": 40, \"width\": 110}},"
+            "\"both\": {\"image\": \"f.png\", \"hand_color\": \"pink\", \"art\": {\"x\": 15}, \"spell\": {\"art\": {\"x\": 21, \"y\": 22}}},"
+            "\"none\": {\"image\": \"f.png\", \"hand_color\": \"pink\"}}, \"default_style\": \"own\"}}",
+            1, "full_bleed", 1);
+    CardLayout_SetCard(0);
+    p = CardLayout_Part(CARD_LAYOUT_ART);
+    CHECK(p.x == 15 && p.y == 40 && p.w == 110 && p.h == 0x60);
+    fake_frame_style[0] = "both";
+    CardLayout_SetCard(0);
+    p = CardLayout_Part(CARD_LAYOUT_ART);
+    CHECK(p.x == 21 && p.y == 22);
+    fake_frame_style[0] = "none";
+    CardLayout_SetCard(0);
+    p = CardLayout_Part(CARD_LAYOUT_ART);
+    CHECK(p.x == 3 && p.y == 4);
+    reset();
+}
+
 /* CardLayout_TypeLabel: a style's own replacement for retail's "[Normal
  * Magic Card]"/"[Trap Card]"/"[Ritual Magic Card]"/"[Equip Magic Card]"
  * caption, one entry a card type, independently hideable even with no
@@ -1535,6 +1563,7 @@ int main(void)
     partial_art_rect_uses_retail_defaults();
     frame_box_is_bounded();
     movable_parts_can_hide();
+    a_styles_art_is_for_spells_too();
     type_label_replaces_and_hides();
     styles_only_does_not_shadow();
     style_owner_gate();

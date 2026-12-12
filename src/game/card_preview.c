@@ -21,6 +21,7 @@
 #ifdef MEMORIES_PC
 #include "pc/cards/cards.h"
 #include "pc/text/hd_text.h"
+#include "pc/render/gl_picture.h"
 #endif
 #ifdef MEMORIES_PC
 #include "../psyq/libgpu.h"
@@ -720,7 +721,10 @@ void CardPreview_DrawDetailPanel(DisplayObject *obj, GsOT *ordering_table) {
     PRM->xy.h.y = win->xy.h.y + title_layout.y;
     PRM->rgb.word = CardLayout_Tint(win->rgb.word, title_layout.r, title_layout.g, title_layout.b);
     if (title_layout.visible) {
-        if (!HdText_Enabled() && CardLayout_FullBleed() && !CardLayout_GameTitle() &&
+        /* The name as a white mask, which its color tints, unless the HD text draws it (white there too): that is the
+         * GPU picture's alone, from 2x on. At 1x, or drawn by the CPU, the game's own name is black, which shows no
+         * color, and black tinted to black is a texel that is not drawn at all. */
+        if (!(HdText_Enabled() && GlPicture_Scale() >= 2) && CardLayout_FullBleed() && !CardLayout_GameTitle() &&
             CardLayout_DrawTitleMask(PRM, PRM->xy.h.x, PRM->xy.h.y, ordering_table, arg, PRM->rgb.word, origin)) {
             /* The low-resolution white mask was submitted. */
         } else

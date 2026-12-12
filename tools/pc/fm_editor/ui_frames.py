@@ -14,7 +14,7 @@ import shutil
 import subprocess
 
 from . import art, card_icons, card_text, compat, manifest, packs, pngio, ttf, ui_assets
-from .ui_tab import (FRAME_IMAGE_DIR, GAME_H, GAME_W, ElementList, StageView, as_int, ensure, import_image,
+from .ui_tab import (FRAME_IMAGE_DIR, GAME_H, GAME_W, ColorButton, ElementList, StageView, as_int, ensure, import_image,
                      mod_image, section, set_member, sized)
 from .widgets import CardField, px
 from .gamedata import TYPE_NAMES
@@ -76,6 +76,33 @@ IMAGE_PARTS = {"digits", "atk_label", "dfd_label", "magic_label", "trap_label", 
 MOVABLE = {"title", "art", "stars", "attribute", "spell_icon", "atk", "def", "atk_label", "dfd_label",
            "magic_label", "trap_label", "ritual_label", "equip_label", "hand_art", "hand_atk", "hand_def",
            "hand_atk_label", "hand_dfd_label"}
+# What takes a "color" (card_layout.c's tint). The name is drawn from a white
+# mask on a frame of the mod's own, so its color is the one picked; the rest
+# are the game's or the mod's pictures, which a color can only darken.
+TINTED = ("title", "atk", "def", "atk_label", "dfd_label", "stars", "attribute", "spell_icon")
+TINT_FULL = 0x80        # a channel's "as it is": 0x80 in the manifest, 255 in the editor
+WHITE = 0xFFFFFF
+
+
+def tint_rgb(part) -> int:
+    """A part's "color" as 0xRRGGBB, white when it has none."""
+    color = part.get("color") if isinstance(part, dict) else None
+    if not isinstance(color, dict):
+        return WHITE
+    value = 0
+    for channel in "rgb":
+        at = as_int(color.get(channel), TINT_FULL)
+        value = value << 8 | min(255, round(max(0, at) * 255 / TINT_FULL))
+    return value
+
+
+def rgb_tint(value: int):
+    """0xRRGGBB as a part's "color"; None for white, which is no color."""
+    if value is None or value == WHITE:
+        return None
+    return {channel: round((value >> shift & 255) * TINT_FULL / 255) for channel, shift in zip("rgb", (16, 8, 0))}
+
+
 CAPTION_KEYS = ("magic_label", "trap_label", "ritual_label", "equip_label")
 # The monster card's ATK and DFD captions.  With a picture they are drawn by
 # the game at the style's x/y (a style's own frame, or retail's: the picture
@@ -401,11 +428,15 @@ class FramesPage(ttk.Frame):
         actions.grid(row=5, column=1, sticky="w", pady=(7, 2))
         self.image_name = ttk.Label(form, style="Hint.TLabel", wraplength=px(self, 300))
         self.image_name.grid(row=6, column=1, sticky="w")
+        self.color_label = ttk.Label(form, text="Color")
+        self.color_label.grid(row=7, column=0, sticky="w", padx=(0, 8), pady=2)
+        self.color = ColorButton(form, self.set_color)
+        self.color.grid(row=7, column=1, sticky="w", pady=2)
         self.hidden = tk.BooleanVar()
         self.hide = ttk.Checkbutton(form, text="Hidden", variable=self.hidden, command=self.set_hidden)
-        self.hide.grid(row=7, column=1, sticky="w", pady=(6, 0))
+        self.hide.grid(row=8, column=1, sticky="w", pady=(6, 0))
         self.restore = ttk.Button(form, text="Back to the game's", command=self.reset)
-        self.restore.grid(row=8, column=1, sticky="w", pady=(10, 0))
+        self.restore.grid(row=9, column=1, sticky="w", pady=(10, 0))
         self.note = ttk.Label(self.side, style="Hint.TLabel", wraplength=px(self, 440), justify="left")
         self.note.grid(row=5, column=0, sticky="w", pady=(8, 0))
 
@@ -701,6 +732,7 @@ class FramesPage(ttk.Frame):
             parts += [("spell_icon", "#ffe171", ""), (caption, "#111111", CAPTION_TEXT[caption])]
         for key, color, text in parts:
             part = self.part(key)
+            if key in ("title", "atk", "def") and tint_rgb(part) != WHITE: color = f"#{tint_rgb(part):06x}"
             x, y, w, h = self.rect(key)
             digit_w, digit_h = w, h
             if key in ("atk", "def"):
@@ -852,6 +884,13 @@ class FramesPage(ttk.Frame):
             if self.fixed_caption(key): visible = False
             for widget in self.rows[name]:
                 (widget.grid if visible else widget.grid_remove)()
+        self.color.set(tint_rgb(self.part(key)))
+        for widget in (self.color_label, self.color):
+            (widget.grid if key in TINTED and not self.fixed_caption(key) else widget.grid_remove)()
+        if key in TINTED and key != "title": what_color = "a color darkens the picture"
+        elif key == "title" and self.keeps_retail_frame(): what_color = "the game's own name is black: no color lightens it"
+        else: what_color = ""
+        self.color.note.configure(text=what_color)
         self.hidden.set(self.part(key).get("hide") is True)
         self.hide.state(["!disabled"] if spec[4] else ["disabled"])
         image = self.asset(key); self.image_name.configure(text=image or "the game's artwork")
@@ -892,6 +931,10 @@ class FramesPage(ttk.Frame):
 
     def set_hidden(self):
         if not self.loading and SPECS[self.chosen][4]: set_member(self.part(self.chosen, True), "hide", self.hidden.get(), None); self.done()
+
+    def set_color(self, value):
+        if self.loading or self.project is None or self.chosen not in TINTED: return
+        set_member(self.part(self.chosen, True), "color", rgb_tint(value), None); self.done()
 
     def reset(self):
         key = self.chosen; path = SPECS[key][2]

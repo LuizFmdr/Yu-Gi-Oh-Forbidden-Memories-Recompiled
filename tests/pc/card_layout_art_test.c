@@ -43,7 +43,8 @@ int Log_Wanted(LogChannel channel) { (void)channel; return 0; }
 void Log_Printf(LogChannel channel, const char *format, ...) { (void)channel; (void)format; }
 
 static uint16_t bank[SOFT_GPU_WIDTH * SOFT_GPU_HEIGHT];
-uint16_t *SoftGpu_Bank(int which) { return which == 13 ? bank : NULL; }
+static uint16_t sprite_bank[SOFT_GPU_WIDTH * SOFT_GPU_HEIGHT];
+uint16_t *SoftGpu_Bank(int which) { return which == 13 ? bank : which == 16 ? sprite_bank : NULL; }
 const uint16_t *SoftGpu_Vram(void) { return NULL; }
 const uint16_t *SoftGpu_VramRaw(void) { return NULL; }
 void SoftGpu_Settle(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
@@ -168,17 +169,19 @@ static long hand_color(void)
 {
     int tpage, u, v, clut, w, h;
     const unsigned char *pixels;
+    SmallPlace at;
     int entry;
     assert(CardLayoutArt_HandFrameCell(1, &tpage, &u, &v, &clut, &w, &h));
-    entry = TexturePack_BankEntryFor(FRAME_BANK, (hand_cells[0][0]) & ~63, (hand_cells[0][1]) & ~255, 1, SMALL_CLUT_X,
-                                     hand_cells[0][2], u, v);
+    at = small_place(&hand_kind, 0);
+    entry = TexturePack_BankEntryFor(at.bank, at.x & ~63, at.y & ~255, 1, at.clut_x, at.clut_y, u, v);
     if (!entry || !TexturePack_BankEntryLevel(entry, 0, &pixels, &w, &h)) return -1;
     return (long)pixels[0] << 16 | pixels[1] << 8 | pixels[2];
 }
 
 static unsigned char hand_texel(void)
 {
-    return (unsigned char)bank[hand_cells[0][1] * SOFT_GPU_WIDTH + hand_cells[0][0]];
+    SmallPlace at = small_place(&hand_kind, 0);
+    return (unsigned char)sprite_bank[at.y * SOFT_GPU_WIDTH + at.x];
 }
 
 /* A picture read once stays read while no mod changes; after a mod goes off
@@ -223,13 +226,14 @@ static long field_color(const char *name)
 {
     int tpage, u, v, clut, w, h, entry, slot;
     const unsigned char *pixels;
+    SmallPlace at;
     char file[1024];
     path_of(file, name);
     assert(small_cell(&field_kind, file, &tpage, &u, &v, &clut, &w, &h));
     for (slot = 0; slot < field_kind.count && strcmp(field_slots[slot].path, file); slot++) continue;
     assert(slot < field_kind.count);
-    entry = TexturePack_BankEntryFor(FRAME_BANK, field_cells[slot][0] & ~63, field_cells[slot][1] & ~255, 1,
-                                     SMALL_CLUT_X, field_cells[slot][2], u, v);
+    at = small_place(&field_kind, slot);
+    entry = TexturePack_BankEntryFor(at.bank, at.x & ~63, at.y & ~255, 1, at.clut_x, at.clut_y, u, v);
     if (!entry || !TexturePack_BankEntryLevel(entry, 0, &pixels, &w, &h)) return -1;
     return (long)pixels[0] << 16 | pixels[1] << 8 | pixels[2];
 }
@@ -250,6 +254,57 @@ static void an_evicted_small_picture_is_read_again(void)
     assert(field_color("f0.png") == 0x0000ff);
 }
 
+/* Cells and palettes of SPRITE_BANK share no halfword, stay in the bank, and each cell in one texture page. */
+static void mark(unsigned char *taken, int x, int y, int w, int h)
+{
+    int i, j;
+    assert(x >= 0 && y >= 0 && x + w <= SOFT_GPU_WIDTH && y + h <= SOFT_GPU_HEIGHT);
+    for (j = y; j < y + h; j++) {
+        for (i = x; i < x + w; i++) {
+            assert(!taken[j * SOFT_GPU_WIDTH + i]);
+            taken[j * SOFT_GPU_WIDTH + i] = 1;
+        }
+    }
+}
+
+static void the_sprites_have_places_of_their_own(void)
+{
+    static unsigned char taken[SOFT_GPU_WIDTH * SOFT_GPU_HEIGHT];
+    size_t k;
+    int i;
+    for (k = 0; k < sizeof(small_kinds) / sizeof(small_kinds[0]); k++) {
+        const SmallKind *kind = small_kinds[k];
+        for (i = 0; i < kind->count && !kind->cell; i++) {
+            SmallPlace at = small_place(kind, i);
+            assert(at.bank == SPRITE_BANK && (at.x & 63) * 2 + kind->w < 256 && (at.y & 255) + kind->h < 256);
+            mark(taken, at.x, at.y, (kind->w + 2) / 2, kind->h + 1);   /* and the padded edge */
+            mark(taken, at.clut_x, at.clut_y, 256, 1);
+        }
+    }
+}
+
+/* The Library's grid asks for every icon on it, then draws: each of forty styles' icons is still in its cell when
+ * the last one has been asked for (with eight places, the first ones' were the last ones' by then). */
+static void a_grid_of_many_icons_keeps_them_all(void)
+{
+    enum { STYLES = 40 };
+    int tpage[STYLES], u[STYLES], v[STYLES], clut[STYLES], w, h, i;
+    char name[32], file[1024];
+    CardLayoutArt_Clear();
+    for (i = 0; i < STYLES; i++) {
+        snprintf(name, sizeof(name), "i%d.png", i);
+        write_color_png(name, 255, 0, 0);
+        path_of(file, name);
+        disk_index = (unsigned char)(i + 1);
+        assert(small_cell(&library_kind, file, &tpage[i], &u[i], &v[i], &clut[i], &w, &h));
+    }
+    for (i = 0; i < STYLES; i++) {
+        int x = (tpage[i] & 15) * 64 + u[i] / 2, y = (tpage[i] >> 4 & 1) * 256 + v[i];
+        assert((tpage[i] & ~0x1f) == (int)(SOFT_GPU_BANK_TPAGE(SPRITE_BANK) | 0x80));
+        assert((unsigned char)sprite_bank[y * SOFT_GPU_WIDTH + x] == i + 1);
+    }
+}
+
 int main(void)
 {
     assert(scratch_dir(root, sizeof(root), "memories-card-layout-art"));
@@ -257,6 +312,8 @@ int main(void)
     pictures_are_read_again_after_a_mod_change();
     a_spare_back_is_read_again();
     an_evicted_small_picture_is_read_again();
+    the_sprites_have_places_of_their_own();
+    a_grid_of_many_icons_keeps_them_all();
     CardLayoutArt_Clear();
     TexturePack_Unload();
     puts("card layout art tests passed");

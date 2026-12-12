@@ -1612,7 +1612,23 @@ position in the stat band keeps it clear of `art`'s own rect.
 A full-bleed style may retain the card's ordinary, localized name with
 `"title": {"x": 12, "y": 14}` inside that `frame_styles` entry. Its
 coordinates are from the frame's top-left; without this object, full-bleed
-frames leave the retail name sprite out.
+frames leave the retail name sprite out. The name is **white** there unless
+the object has a `color`, so each style picks the one its frame needs:
+
+```json
+"frame_styles": {
+  "xyz":     { "image": "xyz.png",     "title": {"x": 12, "y": 14} },
+  "synchro": { "image": "synchro.png", "title": {"x": 12, "y": 14, "color": {"r": 0, "g": 0, "b": 0}} }
+}
+```
+
+A `color`'s channels go from 0 to **128**, not 255: 128 is the whole of it
+(`{"r": 128, "g": 64, "b": 0}` is orange), and black is three zeros. The
+FM Editor's Frames page has a color box that writes it. `atk`, `def`,
+`stars`, `attribute`, `spell`'s `icon`, `atk_label` and `dfd_label` take a
+`color` too; theirs multiplies the picture's own, so it darkens or tints it.
+On the game's own frame the name is the game's black one, which no color
+lightens.
 
 Any movable card part can be left out with `"hide": true`: `title`, `art`,
 `attribute` (or a spell style's `spell.icon`), `stars`, `atk` and `def`
@@ -1854,6 +1870,8 @@ disagree. Three keys say it:
   ```
   `library_icon` is a PNG reduced to the Library grid's 12x14
   cell; without it, the grid uses the style's `hand_color` palette row.
+  Up to 64 different icons show at once, and 16 different `hand_image`s, 32
+  `field_image`s and 32 `field_back_image`s.
   `full_bleed` defaults on for a style with an `image`; set it to `false`
   for a palette-only fallback style, so cards that do not select a custom
   image keep the retail full-card frame.
@@ -1939,7 +1957,9 @@ ATTRIBUTE` instead answer from `spell`'s `art`/`icon` for those four classes:
 a different place for the same elements, not different ones --
 func_80028B08.c still draws retail's own art/attribute textures there,
 unchanged, just stretched into `spell`'s box instead of `art`'s/
-`attribute`'s. Retail's elemental-attribute texture is not meaningful for
+`attribute`'s. A style's own `art` places the picture on these cards as well
+(the FM Editor writes `art` in every style), unless the style has a `spell`
+`art`; only the layout's shared `art` is the monsters' alone. Retail's elemental-attribute texture is not meaningful for
 a non-monster card, so what actually shows in `icon`'s box today is
 whatever that read happens to be -- a mod wanting something deliberate
 there (a card-kind badge, say) has nowhere resident to read one from yet;
