@@ -1,5 +1,18 @@
 # Native porting log
 
+## 2026-12-12 · Full starter duels on two platforms
+
+The [controller and CPU implementation](https://github.com/LuizFmdr/Yu-Gi-Oh-Forbidden-Memories-Recompiled/tree/00c24ca9b707856515738d7810ab34b8368c5d9c/tcg2005) for [#1](https://github.com/LuizFmdr/Yu-Gi-Oh-Forbidden-Memories-Recompiled/issues/1) and [#4](https://github.com/LuizFmdr/Yu-Gi-Oh-Forbidden-Memories-Recompiled/issues/4) was tested at that commit on macOS ARM64 and the Android 14 ARM64 emulator using NDK r29. Both runs initialized 1,820 allowed cards, passed the opening trap and battle scenarios, and produced the same two CPU results.
+
+| Seed | Winner | Turn | Decisions |
+| --- | --- | --- | --- |
+| `20051231` | First player | 9 | 47 |
+| `3` | Second player | 8 | 42 |
+
+* Fix the shuffle algorithm as well as the seed. Standard library implementations can choose different shuffle sequences. These two games are useful regression cases for future clients.
+* Feed the UI and the CPU the same player-specific view. It hides the opponent's hand and set card identities. A tap must carry its original choice ID so a delayed tap cannot answer a later prompt.
+* Follow the [controller interface](https://github.com/LuizFmdr/Yu-Gi-Oh-Forbidden-Memories-Recompiled/blob/00c24ca9b707856515738d7810ab34b8368c5d9c/tcg2005/docs/controller.md) when connecting the Android board. These runs used a native test executable and the two starter decks. Live touch controls, additional prompt types and retail media still need separate checks.
+
 ## 2026-12-12 · First card import and native tests
 
 ### What worked
