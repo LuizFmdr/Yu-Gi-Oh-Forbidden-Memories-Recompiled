@@ -1585,7 +1585,8 @@ static void add_entry(const char *mod, const char *directory, int index, const J
         Mods_Note(mod, "cards[%d] is not an object", index);
         return;
     }
-    if (Json_TypeOf(copy) == JSON_STRING && !isdigit((unsigned char)*Json_String(copy, "")) ) {
+    if (Json_TypeOf(copy) == JSON_STRING &&
+        (!isdigit((unsigned char)*Json_String(copy, "")) || strchr(Json_String(copy, ""), ':'))) {   /* a mod's id may start with a digit */
         const char *text = Json_String(copy, "");
         /* A variant may be of a card another entry added, named by its identity. */
         base = !replace && Json_Member(entry, "variant_permille") && strchr(text, ':') ? mod_card_named(text)
@@ -2678,6 +2679,8 @@ static int art_of(int id, int part)
 {
     if (!Cards_Valid(id)) return 0;
     if (art_parts[id] & part) return id;
+    /* A variant of a card a mod added that gives only the other picture. */
+    if (variant_base[id] && art_parts[variant_base[id]] & part) return variant_base[id];
     return art_parts[Cards_BaseId(id)] & part ? Cards_BaseId(id) : 0;
 }
 
