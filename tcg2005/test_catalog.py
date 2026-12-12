@@ -32,12 +32,13 @@ class CatalogTest(unittest.TestCase):
             return {"id": code, "misc_info": [{"tcg_date": day}]}
 
         dates = catalog.snapshot([row(70095154, "2005-12-31"), row(10000000, "2006-01-01"),
+                                  row(73915053, "2003-03-30"),
                                   row(18144507, "2003-04-15"), row(18144506, "2004-01-01"),
                                   row(501000001, "2004-08-01"), row(81480461, "2002-06-26")], self.db)
         self.assertEqual(dates[70095154], catalog.CUTOFF)
         self.assertEqual(dates[18144506], date(2003, 4, 15))
         self.assertIn(81480460, dates)
-        self.assertFalse({10000000, 18144507, 501000001, 81480461} & dates.keys())
+        self.assertFalse({10000000, 18144507, 501000001, 81480461, 73915052, 73915053} & dates.keys())
 
     def test_snapshot(self):
         self.assertEqual(len(self.dates), 1843)
@@ -58,10 +59,15 @@ class CatalogTest(unittest.TestCase):
 
     def test_runtime_table(self):
         lines = (catalog.BUILD / "duel.tsv").read_text().splitlines()
-        self.assertEqual(len(lines), len(self.cards))
+        tokens = set()
         limits = Counter()
         for line in lines:
             code, limit, alias, sets, kind, atk, defense, level, race, attr = map(int, line.split())
+            if kind & catalog.TOKEN:
+                self.assertNotIn(code, self.cards)
+                self.assertEqual((limit, atk, defense, level, race, attr), (0, 0, 0, 1, 0x4000, 1))
+                tokens.add(code)
+                continue
             limits[limit] += 1
             self.assertEqual(self.cards[code]["type"], kind)
             if alias:
@@ -70,6 +76,8 @@ class CatalogTest(unittest.TestCase):
                 script = catalog.BUILD / "scripts" / "official" / f"c{code}.lua"
                 self.assertTrue(script.is_file(), script)
         self.assertEqual(limits, {0: 23, 1: 46, 2: 10, 3: 1764})
+        self.assertEqual(tokens, set(catalog.SHEEP_TOKENS))
+        self.assertEqual(len(lines), len(self.cards) + len(tokens))
 
     def test_android_zip_and_editor(self):
         archive = catalog.BUILD / f"{catalog.MOD}.zip"
