@@ -12,6 +12,9 @@
 #include "render_state_semantic_views.h"
 #include "number_semantic_views.h"
 #include "primitive_semantic_views.h"
+#ifdef MEMORIES_PC
+#include "pc/cards/damage_number.h"
+#endif
 #include "display_semantic_views.h"
 
 #ifdef MEMORIES_PC
@@ -253,20 +256,9 @@ void DuelEffect_DrawProjectedNumber(s32 value, CVECTOR *color, SVECTOR *offset, 
 
 #ifdef MEMORIES_PC
     /* Whole: a mod's "limits" take the damage past the halfword the two
-       routines below work in. Five digits, which the disc's cards never
-       deal, are drawn narrower, as wide as four, and stay on the screen. */
-    depth = __builtin_abs(value);
-    for (count = 0; depth > 0; count++) {
-        depth /= 10;
-    }
-    depth = __builtin_abs(value);
-    for (i = count - 1; i >= 0; i--) {
-        digits[i] = depth % 10;
-        depth /= 10;
-    }
-    if (count >= 5) {
-        size = size * 5 / (count + 1);
-    }
+       routines below work in. */
+    count = DamageNumber_Digits(value, digits);
+    size = DamageNumber_GlyphSize(size, count);
 #else
     count = DuelEffect_CountDecimalDigitsS16(value);
     DuelEffect_WriteNumberDigits(__builtin_abs(value), digits);

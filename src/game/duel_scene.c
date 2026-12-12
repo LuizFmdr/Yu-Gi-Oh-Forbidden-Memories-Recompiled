@@ -170,6 +170,7 @@
 #include "ordering_tables.h"
 #ifdef MEMORIES_PC
 #include "pc/mods/mods.h"
+#include "pc/cards/damage_number.h"
 #endif
 #include "../port_ptr.h"
 #ifdef MEMORIES_PC
@@ -309,6 +310,13 @@ static void CardLayout_DrawHandCell(const SpritePrim *src, u32 attribute, s32 x,
 /* What DEF got beyond ATK from this summon's equips, which Reverse Trap
    takes back with gDuel_wPendingEquipBonus (func_8001B170.c). */
 s16 gDuel_wEquipDefenseExtra = 0;
+
+/* A bonus as its signed halfword can keep it (tables.h). */
+static s32 hold_bonus(s32 bonus)
+{
+    if (bonus < -TABLES_LIMIT_BONUS_MAX) return -TABLES_LIMIT_BONUS_MAX;
+    return bonus > TABLES_LIMIT_BONUS_MAX ? TABLES_LIMIT_BONUS_MAX : bonus;
+}
 /* The equip being applied: its ATK and DEF bonus, the larger (or, both
    below zero, the smaller) the climb counts to, and the monster's DEF
    modifier before it. */
@@ -4622,8 +4630,8 @@ void DuelScene_UpdateCardPlacement(void)
                                     defense = TABLES_LIMIT_BONUS_MAX - card->defense_modifier + bonus;
                                 if (card->defense_modifier + defense - bonus < -TABLES_LIMIT_BONUS_MAX)
                                     defense = -TABLES_LIMIT_BONUS_MAX - card->defense_modifier + bonus;
-                                gDuel_wPendingEquipBonus += bonus - (s16)object->position.equip_bonus.limit;
-                                gDuel_wEquipDefenseExtra += defense - bonus;
+                                gDuel_wPendingEquipBonus = hold_bonus(gDuel_wPendingEquipBonus + bonus - (s16)object->position.equip_bonus.limit);
+                                gDuel_wEquipDefenseExtra = hold_bonus(gDuel_wEquipDefenseExtra + defense - bonus);
                                 equip_attack = bonus;
                                 equip_defense = defense;
                                 equip_defense_before = card->defense_modifier;
@@ -5192,23 +5200,18 @@ void DuelScene_UpdateCardMove(void)
         slot = object->kind_index.card_record_index;
         gDuel_wSceneStateFlags = 5;
         card = &gDuel_aCardRecords[slot];
-        card->stat_modifier -= gDuel_wPendingEquipBonus * 2;
 #ifdef MEMORIES_PC
-        {
-            /* In 32 bits and held to the signed halfword the bonus is kept
-               in: with a mod's big bonuses a card Spellbinding Circle had
-               lowered went past -32768 and wrapped to a large bonus. Below
-               -32767 the stat is at zero anyway (Duel_CalcCardStats). */
-            s32 modifier = card->stat_modifier;
-            if (modifier < -TABLES_LIMIT_BONUS_MAX) modifier = -TABLES_LIMIT_BONUS_MAX;
-            if (modifier > TABLES_LIMIT_BONUS_MAX) modifier = TABLES_LIMIT_BONUS_MAX;
-            card->stat_modifier = modifier;
-        }
+        /* With a mod's big bonuses it passed -32768 and wrapped to a large
+           bonus. Below -32767 the stat is at zero anyway
+           (Duel_CalcCardStats). */
+        card->stat_modifier = hold_bonus(card->stat_modifier - gDuel_wPendingEquipBonus * 2);
+#else
+        card->stat_modifier -= gDuel_wPendingEquipBonus * 2;
 #endif
 #ifdef MEMORIES_PC
         /* DEF lost what the equips gave it beyond their ATK too
            (duel_scene_card_placement.c). */
-        card->defense_modifier -= gDuel_wEquipDefenseExtra * 2;
+        card->defense_modifier = hold_bonus(card->defense_modifier - gDuel_wEquipDefenseExtra * 2);
 #endif
         break;
     }
@@ -7865,7 +7868,7 @@ void DuelScene_UpdateBattle(void)
 #endif
                 gDuelEffect_pTrackedRequest = req;
 #ifdef MEMORIES_PC
-                DuelEffect_SetRequestNumber(req, result);
+                req->number = DamageNumber_Pack(result, &req->number_magnitude);
 #else
                 req->number = result;
 #endif
@@ -7932,7 +7935,7 @@ void DuelScene_UpdateBattle(void)
             }
             SD_SEPlayFull(req->phase + 0x10);
 #ifdef MEMORIES_PC
-            DuelEffect_SetRequestNumber(req, result);
+            req->number = DamageNumber_Pack(result, &req->number_magnitude);
 #else
             req->number = result;
 #endif

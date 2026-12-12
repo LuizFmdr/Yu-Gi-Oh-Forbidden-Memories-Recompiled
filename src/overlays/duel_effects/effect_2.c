@@ -11,6 +11,9 @@
 #include "fallback_semantic_views.h"
 #include "fusion_attack_semantic_views.h"
 #include "../../game/duel_effect_object_pool.h"
+#ifdef MEMORIES_PC
+#include "pc/cards/damage_number.h"
+#endif
 
 const VECTOR gDuelEffect_AttackSlashInitialScale = { ONE, ONE, ONE, 0 };
 
@@ -115,7 +118,7 @@ void DuelEffect_RunAttackSlash(void *buffer, s32 phase, s16 number)
         if (work->stage != 0 &&
             (u16)DuelEffect_HasNonzeroColor(&work->number_color) && work->number != 0) {
 #ifdef MEMORIES_PC
-            DuelEffect_DrawProjectedNumber(-DuelEffect_RequestMagnitude(gDuelEffect_pActiveRequest, work->number),
+            DuelEffect_DrawProjectedNumber(-DamageNumber_Magnitude(work->number, gDuelEffect_pActiveRequest->number_magnitude),
                          &work->number_color,
 #else
             DuelEffect_DrawProjectedNumber(-__builtin_abs(work->number), &work->number_color,

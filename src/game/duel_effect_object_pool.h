@@ -50,7 +50,8 @@ typedef struct DuelEffectRequest {
     s16 z;          /* 0x04 */
 #ifdef MEMORIES_PC
     /* `number` without its sign when the halfword cannot hold it (a mod's
-     * "limits"), else 0: DuelEffect_SetRequestNumber. Padding in retail. */
+     * "limits"), else 0: DamageNumber_Pack, pc/cards/damage_number.h. Padding
+     * in retail. */
     u16 number_magnitude;   /* 0x06 */
 #else
     u8 pad_06[2];   /* 0x06 */
@@ -97,27 +98,6 @@ typedef char DuelEffectRequest_number_offset_must_be_0x12[
     OFFSETOF(DuelEffectRequest, number) == 0x12 ? 1 : -1
 ];
 
-/* The damage a request draws, up to 65535 either way. Past 32767 `number`
- * stops there with the damage's sign, which is the number's colour, and
- * DuelEffect_RequestMagnitude gives the rest. */
-static __inline__ void DuelEffect_SetRequestNumber(DuelEffectRequest *request, s32 number)
-{
-    s32 magnitude = number < 0 ? -number : number;
-
-    request->number_magnitude = 0;
-    if (magnitude > 32767) {
-        request->number_magnitude = magnitude > 65535 ? 65535 : magnitude;
-        number = number < 0 ? -32767 : 32767;
-    }
-    request->number = number;
-}
-
-static __inline__ s32 DuelEffect_RequestMagnitude(const DuelEffectRequest *request, s32 number)
-{
-    s32 magnitude = number < 0 ? -number : number;
-
-    return magnitude == 32767 && request->number_magnitude > 32767 ? request->number_magnitude : magnitude;
-}
 #endif
 
 /* The allocator starts phase at zero. The updater saves its signed value

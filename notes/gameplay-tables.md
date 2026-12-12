@@ -493,7 +493,7 @@ whose halfword keeps its low 16 bits while the side that lost gives the sign.
 The damage effect reads its number from the request's signed halfword: past
 32767 that holds 32767 with the damage's sign, for the colour, and
 `number_magnitude` (retail's padding) the whole of it
-(`DuelEffect_SetRequestNumber`, also for a mod that shows a damage of its own,
+(`src/pc/cards/damage_number.h`, also for a mod that shows a damage of its own,
 as 3D Monsters does). Five digits are drawn as wide as four, so they stay on
 the screen. A mod that replaces the effect bank's code shows 32767 there.
 

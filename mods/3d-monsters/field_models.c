@@ -83,6 +83,7 @@
 #include "pc/render/soft_gpu.h"
 #include "pc/mods/modapi.h"
 #include "pc/cards/cards.h"
+#include "pc/cards/damage_number.h"
 #include "field_art.h"
 #include "fight_sounds.h"
 #include <stdarg.h>
@@ -2608,7 +2609,7 @@ static void fight_numbers(void)
         fight_place(side, attack.damage[side], &x, &y);
         request->x = (s16)x;
         request->y = (s16)y;
-        DuelEffect_SetRequestNumber(request, attack.damage[side]);
+        request->number = DamageNumber_Pack(attack.damage[side], &request->number_magnitude);
         request->phase = (s16)size;
         attack.number[side] = request;
         SD_SEPlayFull((side ? SOUND_DAMAGE : SOUND_DAMAGE_ATTACKER) + size);
