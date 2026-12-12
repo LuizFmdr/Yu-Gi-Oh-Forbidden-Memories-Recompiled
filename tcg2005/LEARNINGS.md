@@ -1,5 +1,18 @@
 # Native porting log
 
+## 2026-12-12 · First live touchscreen duels
+
+[Android Free Duel](docs/android.md) now runs the same controller and CPU as the native tests. I kept the opt-in app separate from the classic launcher and the scripted demo. This lets us test the Android interaction and engine without reading any retail files. The build and test instructions cover both the live app and the UI fixture.
+
+* On Android 14 ARM64, I summoned Avian, set Torrential Tribute, went Home on the opponent's summon and reopened the app. Back canceled the selection and then paused the game. I resumed, passed once, then activated on the next summon. Both rows cleared and each Graveyard held two cards. Ending the following turns without defending produced a repeatable defeat on turn 8. Starting a fresh CPU match from the menu produced a first-seat win on turn 9.
+* The decision owner and turn owner differ during a trap response. Scheduling the CPU based on whose turn it is would skip the player's response. Schedule only while a live nonterminal board has no human choices, and cancel pending ticks when leaving the table.
+* A common prefix made four opening cards look identical on the hand rail. Preserve whole trailing words where possible, show ATK and DEF, and keep the full name in the inspector and accessibility label. The emblems are original drawings. No scans or retail artwork were used.
+* Keep the engine's directory layout independent of Android packaging. The local pack uses ordinary files, a digest, a disposable staging directory and a same-directory rename. Tests rejected missing and truncated input, recovered after interrupted extraction, and started a duel after retrying on Android. The same pattern can be tested with synthetic assets for future PC disc importers. A pack checksum establishes which bytes were built. It cannot validate ownership of a disc.
+* The APK's own tests replay the manual game and both seeded finishes, in addition to the native tests. We separately checked the packaged DEX and asset lists for flavor isolation. The UI fixture contains no native libraries or data pack. The live APK contains no fixture session.
+* Activity recreation still discards a live match. Neither the player profile nor the optional retail-disc path is connected to the standalone app. A useful next step is to test a profile-backed deck made only from supported cards, then admit new effects one prompt type at a time.
+
+The local debug APK tested on `Resizable_Experimental_API_34` had SHA-256 `1d8edf56e08e5cfa62d532623642d2c0fcdb8778d851e1f0da018372fe6786bd`. APK hashes can differ with the signing key. The data pack SHA-256 was `b1c1ca5d75e0060efbd671379f60ad46fbc0d31ea4d2a6d01974f6fbd5a16158`.
+
 ## 2026-12-12 · Checking rules and saves on Android
 
 The controller and [rules and saves](docs/rules-and-saves.md) changes ran together on macOS ARM64 and an Android 14 ARM64 emulator. The shared [script selector](catalog.py) maps each logical script name to a source file. The Android [test payload](android_test_payload.py) streams ordinary files under those names, so absolute host symlinks never reach the emulator.
@@ -54,7 +67,12 @@ make -C tcg2005 test
 
 The GOAT preset supplies a starting point for mechanics. The October list and December cutoff are separate. [Konami's Time Wizard guidance](https://www.yugioh-card.com/en/play/alternate_format_tournaments/time-wizard/) also calls for the rules and card behavior from the selected date. Today's official scripts can have later errata. Add regression cases before selecting a historical replacement. Generated tokens and other helper records may require data outside the deck whitelist. Keep those records separate from deck eligibility.
 
-Player-supplied media keeps game files out of the new deliverables. It cannot establish permission for every use of code, data or branding. The [port's license](../LICENSE) expressly limits its scope. Check [YGOPro Core](https://github.com/edo9300/ygopro-core/blob/master/LICENSE) and [CardScripts](https://github.com/ProjectIgnis/CardScripts#copyright-notice-and-license) separately, both identify AGPL terms. The dependency pins in [fetch.py](fetch.py) are for local development. No combined application has been published.
+Keeping player-supplied media local is one part of the distribution review. No combined application has been published. The [dependency pins](fetch.py) are for local development.
+
+* The [port's license](../LICENSE) covers specified PC port files. It excludes the upstream decompilation, original game and game data. Keep the player's disc, assets and saves local.
+* [YGOPro Core](https://github.com/edo9300/ygopro-core/blob/e7f3e9b461c09c1aca63a291883bb33ac21d6f58/LICENSE) and [CardScripts](https://github.com/ProjectIgnis/CardScripts#copyright-notice-and-license) identify AGPL version 3 or later. The local build collects the upstream notices and license in `assets/notices.txt`. Review the licensing of the whole application and the corresponding source requirements before offering any binary.
+* [Lua](https://www.lua.org/license.html) uses the MIT license. The build collects the copyright and permission text from the exact Lua revision's header.
+* [BabelCDB](https://github.com/ProjectIgnis/BabelCDB) supplies local display names and numeric attributes. I did not establish redistribution terms for those records from the repository documentation. Check that use, the release-date data and any branding separately before release. The APK includes neither card descriptions nor art.
 
 ### Applying this to Power of Chaos
 

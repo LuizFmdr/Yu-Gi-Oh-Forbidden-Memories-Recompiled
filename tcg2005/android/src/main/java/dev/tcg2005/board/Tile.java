@@ -87,9 +87,10 @@ final class Tile extends View {
         }
 
         float font = Math.min(d * 13, h * .22f);
-        float scale = Math.min(w * .69f, (h - font - gap * 2) * .86f) / 100;
+        float stats = card.stats().isEmpty() || h < 48 * d ? 0 : font * .84f;
+        float scale = Math.min(w * .69f, (h - font - stats - gap * 2) * .86f) / 100;
         c.save();
-        c.translate(x, y - font * .55f);
+        c.translate(x, y - (font + stats) * .55f);
         c.scale(scale, scale);
         emblem(c, card.faceDown() ? Mark.STAR : card.mark());
         c.restore();
@@ -98,9 +99,16 @@ final class Tile extends View {
         ink.setTextSize(font);
         float space = w - gap * 2 - 7 * d;
         if (ink.measureText(card.name()) > space) ink.setTextSize(font * .86f);
-        String title = TextUtils.ellipsize(card.name(), ink, space,
-                TextUtils.TruncateAt.END).toString();
-        c.drawText(title, x, h - gap - font * .48f, ink);
+        String title = shortTitle(card.name(), space);
+        c.drawText(title, x, h - gap - font * .48f - stats, ink);
+        if (stats > 0) {
+            ink.setColor(tint);
+            ink.setTextSize(stats);
+            if (ink.measureText(card.stats()) > space) {
+                ink.setTextSize(stats * space / ink.measureText(card.stats()));
+            }
+            c.drawText(card.stats(), x, h - gap - stats * .28f, ink);
+        }
         if (offered) {
             ink.setColor(MINT);
             c.drawCircle(w - gap - 8 * d, gap + 8 * d, 3 * d, ink);
@@ -110,6 +118,16 @@ final class Tile extends View {
             ink.setTextSize(d * 10);
             c.drawText(card.position().substring(0, 1), gap + d * 9, gap + 13 * d, ink);
         }
+    }
+
+    // Preserve whole trailing words so cards with a shared prefix remain distinct.
+    private String shortTitle(String name, float width) {
+        if (ink.measureText(name) <= width) return name;
+        for (int i = name.indexOf(' '); i >= 0; i = name.indexOf(' ', i + 1)) {
+            String tail = "…" + name.substring(i + 1);
+            if (ink.measureText(tail) <= width) return tail;
+        }
+        return TextUtils.ellipsize(name, ink, width, TextUtils.TruncateAt.MIDDLE).toString();
     }
 
     private void shape(Canvas c, int color, float... points) {

@@ -2,10 +2,12 @@
 
 The target is single-player duels using the **December 31, 2005 TCG card pool** and the **October 1, 2005 Advanced Format list**. Classic saves and rules should remain available. This fork starts from [the original port](https://github.com/krystalgamer/Yu-Gi-Oh-Forbidden-Memories-Recompiled) at `7ed6244d1`.
 
-Three pieces can be tested independently.
+**[Play Free Duel on Android ARM64](docs/android.md)** in a standalone local debug build. Choose a shuffled game against the CPU, practice a fixed opening, or watch a seeded match. The app uses two 40-card starters. The larger catalog is available to the engine tests. A deck editor and campaign are still pending.
+
+Three other pieces can be tested independently.
 
 - **Card preview** adds 137 Normal Monsters to the existing password shop. The preview uses the original battle rules and placeholder visuals from the player's disc. It leaves opponent decks, drops and existing prices alone.
-- **Native duel test** uses YGOPro Core on macOS and Android ARM64. Two 40-card starter decks can play to a result under [computer control](docs/controller.md). Touchscreen integration is pending.
+- **Native duel test** uses YGOPro Core on macOS and Android ARM64. Two 40-card starter decks can play to a result under [computer control](docs/controller.md).
 - **[Rules and profile tests](docs/rules-and-saves.md)** exercise Tribute Summons, Fusions, tokens, a historical card effect and saving a collection separately from classic saves.
 
 See [porting notes](LEARNINGS.md) for the data sources, licensing questions, test results and lessons for the Power of Chaos PC titles.
@@ -48,9 +50,9 @@ tcg2005/test_android.sh emulator-5554
 | --- | --- | --- |
 | Catalog and preview | Join passcodes to disc identities, apply the October list and import Normal Monsters through the existing mod loader. | Automated checks pass. Disc check pending. |
 | Native duel | Load the pool, reject illegal decks and exercise an optional trap across two turns on both platforms. | Passed on macOS ARM64 and an Android 14 ARM64 emulator. |
-| First interactive duel | Feed the two decks to a separate Free Duel mode. Show the current phase, hand, field and Graveyards. Let a player pick a summon, position, zone and trap response on a touchscreen. Reach a win or loss and return to the menu. | Next |
+| First interactive duel | Feed the two decks to a separate Free Duel mode. Show the current phase, hand, field and Graveyards. Let a player pick a summon, position, zone and trap response on a touchscreen. Reach a win or loss and return to the menu. | Passed in the standalone ARM64 app with both starters. |
 | Historical behavior | Test Tribute Summons, Fusion Deck and Polymerization, priority, damage timing, tokens, and pre-errata effects against 2005 evidence. Track exceptions by passcode. | Tribute, Fusion, Scapegoat and Brain Control pass. Priority, damage timing and other errata remain open. |
-| Collection and AI | Keep separate TCG deck and collection data. Make the CPU choose only actions offered by the engine using the information it may see. Test starter decks, rewards and save round trips before enabling campaign play. | Native profile and starter CPU pass. UI, rewards and campaign testing remain open. |
-| Android integration | Exercise import, pause, resume, storage and low-memory recovery with a local disc. Review source and asset permissions before deciding what can be distributed. | Pending |
+| Collection and AI | Keep separate TCG deck and collection data. Make the CPU choose only actions offered by the engine using the information it may see. Test starter decks, rewards and save round trips before enabling campaign play. | Native profile and starter CPU pass. Profile UI, rewards and campaign testing remain open. |
+| Android integration | Exercise import, pause, resume, storage and low-memory recovery with a local disc. Review source and asset permissions before deciding what can be distributed. | Local pack recovery, pause, resume and rematch pass. Classic launcher integration, process recovery, retail verification and distribution review remain open. |
 
-The first integration should leave YGOPro in charge of duel state. The port can draw the board and turn touches into responses to the engine. Keep its classic duel code out of that loop to avoid two different answers to questions like whether a player has already summoned.
+The [native controller](docs/controller.md) owns each decision. The [Android board](docs/android.md) displays a filtered view and sends back one choice ID. It leaves the classic duel engine, disc picker and save files alone.

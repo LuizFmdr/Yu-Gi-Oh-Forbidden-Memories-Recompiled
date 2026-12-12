@@ -1,10 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
-        android:label="Free Duel · Fixture"
+        android:label="${title}"
         android:icon="@drawable/prism"
         android:theme="@style/TableTheme">
-        <activity android:name=".TableActivity"
+        <activity android:name="${entry}"
             android:screenOrientation="sensorLandscape"
             android:exported="true">
             <intent-filter>

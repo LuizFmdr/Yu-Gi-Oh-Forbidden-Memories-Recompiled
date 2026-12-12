@@ -15,9 +15,11 @@ LUA_LIBS := lapi lauxlib lbaselib lcode lctype ldebug ldo ldump lfunc lgc liolib
             ltable ltablib ltm lundump lvm lzio
 OBJS := $(patsubst $(CORE)/%.cpp,$(HOST)/%.o,$(wildcard $(CORE)/*.cpp)) \
         $(LUA_LIBS:%=$(HOST)/%.o)
-DUEL_SOURCES := duel.cpp controller.cpp controller_protocol.cpp starter_decks.cpp cpu.cpp test_duel.cpp
+ENGINE_SOURCES := duel.cpp controller.cpp controller_protocol.cpp starter_decks.cpp cpu.cpp
+DUEL_SOURCES := $(ENGINE_SOURCES) test_duel.cpp
+LIVE_LIBS := $(BUILD)/live/jniLibs/arm64-v8a
 DUEL_HEADERS := duel.h controller.h controller_protocol.h starter_decks.h cpu.h
-.PHONY: test cards android
+.PHONY: test cards android-core android live
 
 test: cards $(HOST)/duel-test $(HOST)/import-test
 	$(PYTHON) -m unittest -v test_catalog
@@ -40,11 +42,21 @@ $(HOST)/duel-test: $(DUEL_SOURCES) $(DUEL_HEADERS) $(OBJS)
 	$(CXX) $(FLAGS) -Wall -Wextra -Werror $(DUEL_SOURCES) $(OBJS) -o $@
 
 # Use upstream's own Android build and link the same smoke test against its C API.
-android: cards
+android-core: cards
 	test -x "$(ANDROID_NDK_HOME)/ndk-build"
 	"$(ANDROID_NDK_HOME)/ndk-build" -C $(CORE) APP_ABI=arm64-v8a APP_PLATFORM=android-24
 	mkdir -p $(ANDROID)
 	cp $(CORE)/libs/arm64-v8a/libocgcore.so $(ANDROID)/
+
+live: android-core
+	mkdir -p $(LIVE_LIBS)
+	cp $(ANDROID)/libocgcore.so $(LIVE_LIBS)/
+	$(ANDROID_CXX) -O2 -shared -fPIC -fvisibility=hidden -I. $(ENGINE_SOURCES) \
+		android/src/live/cpp/bridge.cpp $(ANDROID_LIBS) -o $(LIVE_LIBS)/libtcgduel.so
+	"$(ANDROID_NDK_HOME)"/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-unneeded $(LIVE_LIBS)/*.so
+	$(PYTHON) stage_android.py
+
+android: android-core
 	$(ANDROID_CXX) $(DUEL_SOURCES) $(ANDROID_LIBS) -o $(ANDROID)/duel-test
 	$(ANDROID_CXX) duel.cpp test_rules.cpp $(ANDROID_LIBS) -o $(ANDROID)/rules-test
 	$(ANDROID_CXX) duel.cpp profile.cpp test_profile.cpp $(ANDROID_LIBS) -o $(ANDROID)/profile-test

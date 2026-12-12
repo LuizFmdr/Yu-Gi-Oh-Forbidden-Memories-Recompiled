@@ -268,7 +268,7 @@ public class TouchTest {
             @Override public void submit(String id) { replies.add(id); now = end; }
         }
         Probe probe = new Probe();
-        DuelTable table = new DuelTable(host.get(), probe, "TEST", () -> {}, () -> {});
+        DuelTable table = new DuelTable(host.get(), probe, "TEST", () -> {}, () -> {}, probe::submit);
         root.removeAllViews();
         root.addView(table);
         table.resume();

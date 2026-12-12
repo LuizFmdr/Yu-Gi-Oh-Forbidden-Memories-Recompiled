@@ -16,6 +16,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** Displays one projection. Selection, preview and cancellation are always local. */
 final class DuelTable extends LinearLayout {
@@ -23,6 +24,7 @@ final class DuelTable extends LinearLayout {
     private final DuelSession session;
     private final String menuLabel;
     private final Runnable menu, restart;
+    private final Consumer<String> submit;
     private final List<Tile> tiles = new ArrayList<>();
     private Board board;
     private Zone selection;
@@ -32,12 +34,14 @@ final class DuelTable extends LinearLayout {
     private ScrollView scroll;
     private boolean accepting;
 
-    DuelTable(Context context, DuelSession session, String menuLabel, Runnable menu, Runnable restart) {
+    DuelTable(Context context, DuelSession session, String menuLabel, Runnable menu, Runnable restart,
+              Consumer<String> submit) {
         super(context);
         this.session = session;
         this.menuLabel = menuLabel;
         this.menu = menu;
         this.restart = restart;
+        this.submit = submit;
         ui = new TableStyle(context);
         setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{0xff171d30, 0xff0b1625, 0xff0b2831}));
@@ -206,7 +210,9 @@ final class DuelTable extends LinearLayout {
             Choice choice = pending;
             ui.add(inspector, ui.text(choice.label(), 19, PAPER, true), 8);
             if (selection != null && !selection.label().equals(choice.label())) {
-                ui.add(inspector, ui.text(selection.label(), 13, MUTED, false), 4);
+                Card source = board.at(selection);
+                String detail = source == null ? selection.label() : source.name();
+                ui.add(inspector, ui.text(detail, 13, MUTED, false), 4);
             }
             inspector.addView(new View(getContext()), share());
             Board decision = board;
@@ -217,7 +223,7 @@ final class DuelTable extends LinearLayout {
                     return;
                 }
                 pending = null;
-                session.submit(choice.id());
+                submit.accept(choice.id());
                 refresh();
             }), 12);
             ui.add(inspector, ui.button("Cancel", false, this::cancel), 6);
@@ -228,7 +234,9 @@ final class DuelTable extends LinearLayout {
             ui.add(inspector, ui.text(board.prompt(), 19, PAPER, true), 9);
             boolean placing = board.choices().stream()
                     .anyMatch(c -> c.zone() != null && board.at(c.zone()) == null);
-            String hint = placing ? "Tap a lit slot to place." : "Inspect cards or scores.";
+            boolean actionable = board.choices().stream().anyMatch(c -> c.zone() != null);
+            String hint = placing ? "Tap a lit slot to place."
+                    : actionable ? "Tap a lit card to act." : "Inspect cards or scores.";
             ui.add(inspector, ui.text(hint, 13, MUTED, false), 5);
         } else {
             Card card = board.at(selection);
