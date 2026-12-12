@@ -19,7 +19,7 @@ from pathlib import Path
 from .gamedata import FRAME_COLOR_NAMES, TYPE_MAGIC
 from .model import type_named
 
-HOST_API = 31
+HOST_API = 32
 
 # The release each mod API first shipped in, for the hints. An API past the
 # last listed is newer than every release.
@@ -287,6 +287,10 @@ def features(manifest: dict, project=None) -> list:
         copy = entry.get("copy")
         if "variant_permille" in entry and isinstance(copy, str) and ":" in copy:
             add(31, "a variant of a card a mod added (\"copy\" is its identity)")
+    # --- API 32 -------------------------------------------------------------
+    for entry in _entries(manifest.get("cards")):
+        if "finish" in entry:
+            add(32, "a card's foil finish (\"finish\")")
     return out
 
 
