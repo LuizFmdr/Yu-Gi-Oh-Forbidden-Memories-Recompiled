@@ -1158,7 +1158,7 @@ void Duel_DrawCardFrame(DisplayObject *object, GsOT *ordering_table, s32 screen_
                             /* Keep the retail five-digit capability for a
                              * mod that raises a card stat above 9999. */
                             hand_digits = (d & 0xFFFF) >= 10000 || ((u32)d >> 16) >= 10000 ? 5 : 4;
-                            Text_EncodeDecimalDigits((s16)d, hand_digits, attack_digits);
+                            Text_EncodeDecimalDigits((u16)d, hand_digits, attack_digits);
                             Text_EncodeDecimalDigits(d >> 0x10, hand_digits, defense_digits);
                             if (hand_atk_label.visible) {
                                 CardLayout_DrawHandCell(k, t, o->pos.h.x + hand_atk_label.x,
@@ -1263,7 +1263,7 @@ void Duel_DrawCardFrame(DisplayObject *object, GsOT *ordering_table, s32 screen_
                         }
 #endif
                         d = Duel_CalcCardStats(card);
-                        Text_EncodeDecimalDigits((s16)d, 4, attack_digits);
+                        Text_EncodeDecimalDigits((u16)d, 4, attack_digits);
                         Text_EncodeDecimalDigits(d >> 0x10, 4, defense_digits);
                         i = 3;
                         do {
@@ -2086,7 +2086,7 @@ void Duel_InitSideStates(void) {
 #ifdef MEMORIES_PC
         /* Healing stops at the start, unless a mod's "limits" set a
            "max" (tables.h). */
-        e->max_life_points = (s16)Tables_MaxLifePoints(t);
+        e->max_life_points = (LP16)Tables_MaxLifePoints(t);
 #else
         e->max_life_points = t;
 #endif
@@ -7561,9 +7561,13 @@ void DuelScene_UpdateBattle(void)
                     life = view->life_points.unsigned_value - result;
 #endif
                     view->life_points.unsigned_value = life;
+#ifndef MEMORIES_PC
+                    /* Mods_DamageLife already stops at zero, and life points
+                       past 32767 (a mod's "limits") are not negative. */
                     if ((s16)life < 0) {
                         view->life_points.unsigned_value = 0;
                     }
+#endif
                     if (gDisplayObject_apWorkSlots.slots[1] != 0) {
                         gDuel_pActiveSideState->rank.card_destructions++;
                         gDuel_pActiveSideState->rank.effective_attacks++;
@@ -7585,9 +7589,12 @@ void DuelScene_UpdateBattle(void)
                     life = view->life_points.unsigned_value + result;
 #endif
                     view->life_points.unsigned_value = life;
+#ifndef MEMORIES_PC
+                    /* As above. */
                     if ((s16)life < 0) {
                         view->life_points.unsigned_value = 0;
                     }
+#endif
                     gDuel_awBattleDamage[0] = result;
                     gDuel_abBattleOutcome[1] = 1;
                     if (gDuel_awSavedRecordFlags[1] & 0x800) {
@@ -9910,8 +9917,12 @@ void DuelField_CreateCardInfoTextBox(DuelSelectionRecord *source, s32 card_recor
             }
             gText_GuardianGlyphCode = gText_GuardianGlyphCode + 0x17;
             value = Duel_CalcCardStats(record);
-            gText_StagedValues[0].card_stats.attack = (s16)value;
+            gText_StagedValues[0].card_stats.attack = (u16)value;
+#ifdef MEMORIES_PC
+            gText_StagedValues[0].card_stats.defense = (u32)value >> 16;
+#else
             gText_StagedValues[0].card_stats.defense = value >> 16;
+#endif
         } else {
             style = 0x51;
         }
@@ -11437,9 +11448,13 @@ void DuelEffect_ApplyLifePointRecovery(void) {
              (*p) * DUEL_LIFE_POINT_RECOVERY_SCALE;
 #endif
         gDuel_pActiveSideState->life_points.unsigned_value = life_points;
+#ifndef MEMORIES_PC
+        /* Mods_DamageLife already stops at zero, and life points past 32767
+           (a mod's "limits") are not negative. */
         if ((s16) life_points < 0) {
             gDuel_pActiveSideState->life_points.unsigned_value = 0;
         }
+#endif
         gDuel_wCardEffectFlags = 0;
     }
 }
@@ -11497,9 +11512,12 @@ void DuelEffect_ApplyDirectDamage(void) {
                     DUEL_DIRECT_DAMAGE_SCALE;
 #endif
     p->life_points.unsigned_value = remaining;
+#ifndef MEMORIES_PC
+    /* As above: Mods_DamageLife stops at zero. */
     if ((s16) remaining < 0) {
         p->life_points.unsigned_value = 0;
     }
+#endif
     gDuel_wCardEffectFlags = 0;
 }
 
@@ -11919,7 +11937,9 @@ void DuelEffect_ApplyStatPenalty(void) {
             s32 lowered = record->stat_modifier - penalty;
 
             object->phase = spellbinding ? 2 : 1;
-            record->stat_modifier = (s16)(lowered < -32768 ? -32768 : lowered);
+            /* Held at the signed halfword's -32767: a mod's bonus of
+               -32767 less this wrapped to a large one. */
+            record->stat_modifier = (s16)(lowered < -TABLES_LIMIT_BONUS_MAX ? -TABLES_LIMIT_BONUS_MAX : lowered);
             object->number = -penalty;
         }
 #else

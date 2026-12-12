@@ -130,6 +130,26 @@ static int find(const char *id)
 
 static void preview_probe(MemoriesModEvent *event) { (void)event; }
 
+/* MEMORIES_EVENT_DAMAGE, as a mod's code reads it: a is the side, b the
+ * damage, c the kind and result the life points left (mods.h). */
+static int damage_hook;
+static void damage_probe(MemoriesModEvent *event)
+{
+    assert(event->type == MEMORIES_EVENT_DAMAGE);
+    if (event->phase == MEMORIES_BEFORE && damage_hook == 1) {
+        /* Half the damage, keeping the game's own subtraction. */
+        event->b /= 2;
+    } else if (event->phase == MEMORIES_BEFORE && damage_hook == 2) {
+        /* Handled: the mod sets the result itself. */
+        event->handled = 1;
+        event->result = 65000;
+    } else if (event->phase == MEMORIES_BEFORE && damage_hook == 3) {
+        /* Past what a side's life points hold: held at 65535, not wrapped. */
+        event->handled = 1;
+        event->result = 70000;
+    }
+}
+
 /* The software GPU's side of a VRAM binding (libgpu.c sets it). */
 static int vram_users_told = -1;
 static void vram_users_changed(int users) { vram_users_told = users; }
@@ -477,6 +497,26 @@ int main(void)
     memset(sector, 0xEE, sizeof(sector));
     assert(Mods_DiscSector(CARD_LBA, sector) && sector[2047] == replacement[2047]);
 
+    /* Damage and life points in 32 bits: a side past 32767 keeps its sum,
+     * and a mod's answer is held to the unsigned halfword (events.c). */
+    assert(Mods_DamageLife(0, 65535, 1, 0) == 65534);
+    assert(Mods_DamageLife(1, 60000, 40000, 0) == 20000);
+    assert(Mods_DamageLife(0, 100, 40000, 0) == 0);      /* past zero: 0, not a wrap */
+    assert(Mods_DamageLife(1, 40000, 40000, 0) == 0);
+    /* A mod's damage hook (only an active mod's runs), and its answer held
+     * to the unsigned halfword. */
+    Mods_SetEnabled(patcher, 1);
+    damage_hook = 3;
+    assert(Mods_Subscribe(patcher, MEMORIES_EVENT_DAMAGE, 0, damage_probe) &&
+           Mods_HasSubscribers(MEMORIES_EVENT_DAMAGE));
+    assert(Mods_DamageLife(0, 60000, 1000, 0) == 65535);  /* 70000, held at the top */
+    damage_hook = 2;
+    assert(Mods_DamageLife(0, 100, 1000, 0) == 65000);
+    damage_hook = 1;
+    assert(Mods_DamageLife(0, 65535, 1000, 0) == 65035);  /* 65535 - 500 */
+    damage_hook = 0;
+    assert(Mods_DamageLife(0, 65535, 0, 0) == 65535);
+    Mods_SetEnabled(patcher, 0);
     Mods_Shutdown();
     return 0;
 }

@@ -276,7 +276,7 @@ static void lend_turn(int side)
 static void change_life(int side, int amount, int sound)
 {
     DuelSideState *state = &gDuel_aSideStates[side];
-    int life = state->life_points.signed_value;
+    int life = state->life_points.unsigned_value;
     if (amount > 0) {
         int ceiling = state->max_life_points > life ? state->max_life_points : life;
         state->life_points.unsigned_value = (u16)(life + amount > ceiling ? ceiling : life + amount);
@@ -606,7 +606,7 @@ int MonsterEffects_Update(void)
         gDuel_bEffectState || gDuel_wCardEffectFlags || gDuel_bQuitDialogState)
         return 0;
     /* A side out of LP: the field phase ends the duel; no more effects. */
-    if (!gDuel_aSideStates[0].life_points.signed_value || !gDuel_aSideStates[1].life_points.signed_value) {
+    if (!gDuel_aSideStates[0].life_points.unsigned_value || !gDuel_aSideStates[1].life_points.unsigned_value) {
         S.count = 0;
         if (now == PHASE_HAND) gDuel_wSceneStateFlags = PHASE_FIELD;
         return 0;
