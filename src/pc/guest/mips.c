@@ -83,74 +83,6 @@ static void s32(uint32_t a, uint32_t v) { *(uint32_t *)AT(a) = v; }
 static void s16(uint32_t a, uint16_t v) { *(uint16_t *)AT(a) = v; }
 static void s8(uint32_t a, uint8_t v) { *(uint8_t *)AT(a) = v; }
 
-/* A mod's "limits" may take ATK, DEF and LP past 32767 (types.h, STAT16).
- * The overlays read none of them from the duel's records; a scan of the bank
- * and of every MODEL module, and the trace below, find them only in the
- * damage effect's request (notes/gameplay-tables.md, "Limits"). That effect
- * keeps the damage in a signed halfword, takes its colour from the sign and
- * draws minus its magnitude from `lh a0, 0x910(s2)`: this one load gets the
- * whole value when the request carries the clamped 32767. The instruction is
- * checked, so a bank of another disc is left as it is. */
-#define WIDE_DAMAGE_SITE 0x8015407Cu
-#define WIDE_DAMAGE_WORD 0x86440910u
-static int32_t wide_damage;
-
-/* The number it draws (func_8014891C) counts digits with func_80148D1C and
- * splits them with func_80148D88, and all three pass the value through an
- * `sll 16` / `sra 16` pair first: past 55535 the count comes out short. While
- * the whole damage is being drawn (until func_8014891C returns to
- * WIDE_DIGITS_END), those sixteen instructions, and no others, keep the value
- * as it is. Their words are checked before this is used. */
-#define WIDE_DIGITS_END 0x801540B4u
-static const uint32_t wide_digit_sites[16][2] = {
-    {0x80148934u, 0x00042400u}, {0x80148944u, 0x00042403u}, {0x80148A40u, 0x00021400u},
-    {0x80148A44u, 0x00021403u}, {0x80148D20u, 0x00042400u}, {0x80148D24u, 0x00042403u},
-    {0x80148D44u, 0x00031C00u}, {0x80148D48u, 0x00031403u}, {0x80148D64u, 0x00021400u},
-    {0x80148D68u, 0x00021403u}, {0x80148DA4u, 0x00042400u}, {0x80148DACu, 0x00049403u},
-    {0x80148DF0u, 0x00021400u}, {0x80148DF4u, 0x00021403u}, {0x80148E48u, 0x00021400u},
-    {0x80148E50u, 0x00021403u},
-};
-static int wide_digits;
-
-static int wide_digit_site(uint32_t pc)
-{
-    unsigned i;
-    for (i = 0; i < 16; i++) {
-        if (wide_digit_sites[i][0] == pc) return 1;
-    }
-    return 0;
-}
-
-static int wide_digit_sites_match(void)
-{
-    unsigned i;
-    for (i = 0; i < 16; i++) {
-        if (l32(wide_digit_sites[i][0]) != wide_digit_sites[i][1]) return 0;
-    }
-    return 1;
-}
-
-int Memories_MipsWideDamage(int damage)
-{
-    wide_damage = 0;
-    if (damage > 32767 || damage < -32767) {
-        wide_damage = damage;
-        return damage < 0 ? -32767 : 32767;
-    }
-    return damage;
-}
-
-static uint32_t load_signed_half(uint32_t pc, uint32_t a)
-{
-    int32_t value = (int16_t)l16(a);
-    if (wide_damage && pc == WIDE_DAMAGE_SITE && (value == 32767 || value == -32767) &&
-        (value < 0) == (wide_damage < 0) && l32(pc) == WIDE_DAMAGE_WORD) {
-        value = wide_damage;
-        wide_digits = wide_digit_sites_match();
-    }
-    return (uint32_t)value;
-}
-
 /* The bank at 0x80180000 holds the natively linked main-menu overlay, but
  * the credits (Model_UpdateCreditsPresentation) load 16 SU sectors of MIPS there and call
  * into them: interpret that region whenever no native module is resident. */
@@ -358,15 +290,9 @@ static void plain(State *s, uint32_t pc)
     switch (op) {
     case 0:
         switch (fn) {
-        case 0:
-            if (wide_digits && sa == 16 && wide_digit_site(pc)) { s->r[rd] = s->r[rt]; break; }
-            s->r[rd] = s->r[rt] << sa;
-            break;
+        case 0: s->r[rd] = s->r[rt] << sa; break;
         case 2: s->r[rd] = s->r[rt] >> sa; break;
-        case 3:
-            if (wide_digits && sa == 16 && wide_digit_site(pc)) { s->r[rd] = s->r[rt]; break; }
-            s->r[rd] = (uint32_t)((int32_t)s->r[rt] >> sa);
-            break;
+        case 3: s->r[rd] = (uint32_t)((int32_t)s->r[rt] >> sa); break;
         case 4: s->r[rd] = s->r[rt] << (s->r[rs] & 31); break;
         case 6: s->r[rd] = s->r[rt] >> (s->r[rs] & 31); break;
         case 7: s->r[rd] = (uint32_t)((int32_t)s->r[rt] >> (s->r[rs] & 31)); break;
@@ -417,7 +343,7 @@ static void plain(State *s, uint32_t pc)
         }
         break;
     case 0x20: s->r[rt] = (uint32_t)(int32_t)(int8_t)l8(s->r[rs] + (uint32_t)im); break;
-    case 0x21: a = s->r[rs] + (uint32_t)im; s->r[rt] = load_signed_half(pc, a); break;
+    case 0x21: s->r[rt] = (uint32_t)(int32_t)(int16_t)l16(s->r[rs] + (uint32_t)im); break;
     case 0x22: a = s->r[rs] + (uint32_t)im; s->r[rt] = (s->r[rt] & (0x00ffffffu >> ((a & 3) * 8))) | (l32(a & ~3u) << ((3 - (a & 3)) * 8)); break;
     case 0x23: s->r[rt] = l32(s->r[rs] + (uint32_t)im); break;
     case 0x24: s->r[rt] = l8(s->r[rs] + (uint32_t)im); break;
@@ -573,7 +499,6 @@ static int interpret(uint32_t address, const uint32_t *args, unsigned count, uin
         s32(sp + i * 4, args[i]);
     }
     if (setjmp(escape)) {
-        wide_digits = 0;
         current_sp = saved_sp;
         return -1;
     }
@@ -582,9 +507,6 @@ static int interpret(uint32_t address, const uint32_t *args, unsigned count, uin
         unsigned op, rs, rt, fn;
         int take = 0, likely = 0;
         int32_t im;
-        if (wide_digits && s.pc == WIDE_DIGITS_END) {
-            wide_digits = 0;
-        }
         if (++s.steps > LIMIT) {
             fail(&s, s.pc, "instruction limit", s.steps);
         }

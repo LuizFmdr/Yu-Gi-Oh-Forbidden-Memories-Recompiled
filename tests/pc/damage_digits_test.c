@@ -1,53 +1,88 @@
-/* The battle damage's number, drawn by the duel-effect bank's own routines
- * (src/overlays/duel_effects/effect_drawing.c): a mod's "limits" may take
- * the damage past 32767, and the effect reads it into a signed halfword and
- * draws minus its magnitude. The request carries 32767 with the damage's
- * sign (Memories_MipsWideDamage, mips.c, keeps the rest for the one load that
- * draws it), so the digits here are the ones the widened value needs. */
+/* The number the battle's damage is drawn with, by the duel-effect bank's own
+ * routine (src/overlays/duel_effects/effect_drawing.c). The effect passes
+ * minus the damage's magnitude, for the minus sign in front; a mod's "limits"
+ * may take it past 32767, which the request's halfword cannot hold
+ * (DuelEffect_SetRequestNumber). Each glyph is read back from the quads. */
 #include "../../src/overlays/duel_effects/effect_drawing.c"
 #include "../../src/overlays/duel_effects/effect_geometry.c"
+#include "game/duel_effect_object_pool.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
-/* effect_drawing.c reads these from the bank's data; none is reached by the
- * two routines this test calls. */
 int DuelEffect_DrawErrorCross(int flag) { (void)flag; return 0; }
 
-static void digits(s32 value, const char *expected)
+static int widths[20], quads, narrow;
+static const DuelEffectRequest none;
+
+long RotAverage4(SVECTOR *a, SVECTOR *b, SVECTOR *c, SVECTOR *d, PSXLONG *xy0, PSXLONG *xy1, PSXLONG *xy2,
+                 PSXLONG *xy3, PSXLONG *p, PSXLONG *flag)
 {
-    u16 got[8] = {0};
-    unsigned i, n = DuelEffect_CountDecimalDigitsS16((s16)value);
-    DuelEffect_WriteNumberDigits((u16)value, got);
-    if ((int)n != (int)strlen(expected)) {
-        fprintf(stderr, "%d: %u digits, expected %s\n", value, n, expected);
-        assert(0);
-    }
-    for (i = 0; i < n; i++) {
-        if (got[i] != (u16)(expected[i] - '0')) {
-            fprintf(stderr, "%d: digit %u is %u, expected %c\n", value, i, got[i], expected[i]);
-            assert(0);
+    (void)a; (void)c; (void)d; (void)xy0; (void)xy1; (void)xy2; (void)xy3; (void)p;
+    widths[quads++] = a->vx;
+    narrow = b->vx;
+    *flag = 0;
+    return 0;
+}
+
+static char shown[20];
+
+void DuelEffect_SubmitOffsetFt4(POLY_FT4 *packet, u16 mode)
+{
+    (void)mode;
+    for (int tile = 0; tile < 12; tile++) {
+        if (gDuelEffect_aNumberGlyphRects[tile].x == packet->u0) {
+            shown[strlen(shown)] = "0123456789+-"[tile];
+            return;
         }
     }
+    assert(!"a glyph that is no digit");
+}
+
+static void draws(s32 value, const char *expected)
+{
+    CVECTOR color = {1, 2, 3, 0};
+    SVECTOR offset = {0, 0, 0, 0};
+
+    memset(shown, 0, sizeof(shown));
+    quads = 0;
+    DuelEffect_DrawProjectedNumber(value, &color, &offset, 1, 16, 0);
+    if (strcmp(shown, expected)) {
+        fprintf(stderr, "%d is drawn as %s, not %s\n", value, shown, expected);
+        assert(0);
+    }
+    /* Never wider than the disc's four digits and sign, 160. */
+    assert(narrow - widths[0] <= 160);
+}
+
+static void request(s32 damage, s32 number, s32 magnitude)
+{
+    DuelEffectRequest r = none;
+
+    DuelEffect_SetRequestNumber(&r, damage);
+    assert(r.number == number);
+    assert(DuelEffect_RequestMagnitude(&r, r.number) == magnitude);
 }
 
 int main(void)
 {
-    /* What a request the duel sends holds: the damage, or 32767 and its sign. */
-    digits(500, "500");
-    digits(9999, "9999");
-    /* 40000 and 65535 are 32767 with the damage's sign in the request: five
-     * digits either way, which is what the effect draws (the sign is the
-     * colour, and the caller passes the magnitude). 55535 was where the
-     * halfword's count came out short, so 32767 is the top it ever counts. */
-    digits(32767, "32767");
-    assert(DuelEffect_CountDecimalDigitsS16(-32767) == 5);
-    /* The powers the digits are cut with, past what a halfword holds: the
-     * old (s16) result gave 10000 as -5536 and 100000 as 14160. */
-    assert(DuelEffect_PowS16(10, 4) == 10000);
-    assert(DuelEffect_PowS16(10, 5) == 100000);
-    assert(DuelEffect_PowS16(-1, 3) == -1);
-    digits(0, "");
+    for (int tile = 0; tile < 12; tile++) {
+        gDuelEffect_aNumberGlyphRects[tile].x = 10 * tile + 1;
+    }
+    draws(-35, "-35");
+    draws(-500, "-500");
+    draws(-9999, "-9999");
+    draws(1200, "+1200");
+    draws(-10000, "-10000");
+    draws(-32767, "-32767");
+    draws(-35967, "-35967");
+    draws(-65535, "-65535");
+    request(500, 500, 500);
+    request(-500, -500, 500);
+    request(32767, 32767, 32767);
+    request(40000, 32767, 40000);
+    request(-40000, -32767, 40000);
+    request(70000, 32767, 65535);
     puts("damage digits: ok");
     return 0;
 }

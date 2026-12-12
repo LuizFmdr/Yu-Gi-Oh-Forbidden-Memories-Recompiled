@@ -2608,7 +2608,7 @@ static void fight_numbers(void)
         fight_place(side, attack.damage[side], &x, &y);
         request->x = (s16)x;
         request->y = (s16)y;
-        request->number = (s16)attack.damage[side];
+        DuelEffect_SetRequestNumber(request, attack.damage[side]);
         request->phase = (s16)size;
         attack.number[side] = request;
         SD_SEPlayFull((side ? SOUND_DAMAGE : SOUND_DAMAGE_ATTACKER) + size);

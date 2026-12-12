@@ -50,21 +50,11 @@ void DuelEffect_RunAttackSlash(void *buffer, s32 phase, s16 number)
     DuelEffect2Work *work;
     s32 i;
     s32 frame_step;
-#ifdef MEMORIES_PC
-    /* The damage whole (up to 65535, a mod's "limits"): the halfword's sign
-       is kept for the colour, and the magnitude drawn is its own. */
-    s32 value;
-#else
     s16 value;
-#endif
 
     memset(&rotation, 0, sizeof(rotation));
     memset(&position, 0, sizeof(position));
-#ifdef MEMORIES_PC
-    value = (s32)(short)number;
-#else
     value = number;
-#endif
     packet = &polygon;
     scale = gDuelEffect_AttackSlashInitialScale;
     work = buffer;
@@ -124,7 +114,12 @@ void DuelEffect_RunAttackSlash(void *buffer, s32 phase, s16 number)
         DuelEffect_SetTransformMatrix(&world, &saved, &position, &rotation, &scale, 1);
         if (work->stage != 0 &&
             (u16)DuelEffect_HasNonzeroColor(&work->number_color) && work->number != 0) {
+#ifdef MEMORIES_PC
+            DuelEffect_DrawProjectedNumber(-DuelEffect_RequestMagnitude(gDuelEffect_pActiveRequest, work->number),
+                         &work->number_color,
+#else
             DuelEffect_DrawProjectedNumber(-__builtin_abs(work->number), &work->number_color,
+#endif
                          &position, 1, 16, 0);
             if (work->number_state == 0) {
                 if (work->number > 0) {

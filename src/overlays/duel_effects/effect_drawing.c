@@ -251,8 +251,26 @@ void DuelEffect_DrawProjectedNumber(s32 value, CVECTOR *color, SVECTOR *offset, 
     POLY_FT4 *draw_packet;
     u16 tile;
 
+#ifdef MEMORIES_PC
+    /* Whole: a mod's "limits" take the damage past the halfword the two
+       routines below work in. Five digits, which the disc's cards never
+       deal, are drawn narrower, as wide as four, and stay on the screen. */
+    depth = __builtin_abs(value);
+    for (count = 0; depth > 0; count++) {
+        depth /= 10;
+    }
+    depth = __builtin_abs(value);
+    for (i = count - 1; i >= 0; i--) {
+        digits[i] = depth % 10;
+        depth /= 10;
+    }
+    if (count >= 5) {
+        size = size * 5 / (count + 1);
+    }
+#else
     count = DuelEffect_CountDecimalDigitsS16(value);
     DuelEffect_WriteNumberDigits(__builtin_abs(value), digits);
+#endif
     vertex = 0;
     setPolyFT4(&packet->prim);
     setRGB0(&packet->prim, color->r, color->g, color->b);
@@ -318,44 +336,22 @@ void DuelEffect_DrawProjectedNumber(s32 value, CVECTOR *color, SVECTOR *offset, 
 
 u16 DuelEffect_CountDecimalDigitsS16(s16 value)
 {
-#ifdef MEMORIES_PC
-    /* A mod's "limits" may take ATK, DEF and LP past 32767 (types.h,
-       STAT16), so the number is counted whole: the halfword's sign is not
-       its own, and 65535 (clamped to 32767 in a request) is five digits. */
-    s32 whole = (u16)value;
-    u16 count = 0;
-    while (whole > 0) {
-        whole /= 10;
-        count++;
-    }
-    return count;
-#else
     u16 count = 0;
     while (__builtin_abs(value) > 0) {
         value /= 10;
         count++;
     }
     return count;
-#endif
 }
 
 void DuelEffect_WriteNumberDigits(u16 value, u16 *digits)
 {
-#ifdef MEMORIES_PC
-    s32 original = value;
-    s32 i;
-    for (i = 0; i < DuelEffect_CountDecimalDigitsS16(value); i++) {
-        digits[i] = (u16)(original / DuelEffect_PowS16(10, DuelEffect_CountDecimalDigitsS16(value) - (i + 1)));
-        original -= digits[i] * DuelEffect_PowS16(10, DuelEffect_CountDecimalDigitsS16(value) - (i + 1));
-    }
-#else
     s16 original = value;
     s32 i;
     for (i = 0; i < DuelEffect_CountDecimalDigitsS16(original); i++) {
         digits[i] = value / (s16)DuelEffect_PowS16(10, DuelEffect_CountDecimalDigitsS16(original) - (i + 1));
         value -= digits[i] * (s16)DuelEffect_PowS16(10, DuelEffect_CountDecimalDigitsS16(original) - (i + 1));
     }
-#endif
 }
 
 void DuelEffect_DrawFixedTextureQuad(CVECTOR *color, u16 size, SVECTOR *offset)

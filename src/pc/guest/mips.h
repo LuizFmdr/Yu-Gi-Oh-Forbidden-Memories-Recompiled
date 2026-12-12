@@ -30,11 +30,4 @@ int Memories_MipsInOverlay(uint32_t address);
 extern uint32_t Memories_MipsThunkTarget;
 uint32_t Memories_MipsThunk(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5,
                             uint32_t a6, uint32_t a7, uint32_t a8, uint32_t a9, uint32_t a10, uint32_t a11);
-/* The battle damage handed to the damage effect (id 2 of the bank at
- * 0x80146000), which reads it as a signed halfword and draws minus its
- * magnitude, in the attacker's colour when negative. Returns the halfword to
- * put in the request: `damage` when it fits, else 32767 with its sign; the
- * whole value is kept for the one load that draws the number (mips.c), so a
- * mod's "limits" past 32767 show the damage dealt. */
-int Memories_MipsWideDamage(int damage);
 #endif

@@ -170,7 +170,6 @@
 #include "ordering_tables.h"
 #ifdef MEMORIES_PC
 #include "pc/mods/mods.h"
-#include "pc/guest/mips.h"
 #endif
 #include "../port_ptr.h"
 #ifdef MEMORIES_PC
@@ -1168,7 +1167,7 @@ void Duel_DrawCardFrame(DisplayObject *object, GsOT *ordering_table, s32 screen_
                              * mod that raises a card stat above 9999. */
                             hand_digits = (d & 0xFFFF) >= 10000 || ((u32)d >> 16) >= 10000 ? 5 : 4;
                             Text_EncodeDecimalDigits((u16)d, hand_digits, attack_digits);
-                            Text_EncodeDecimalDigits(d >> 0x10, hand_digits, defense_digits);
+                            Text_EncodeDecimalDigits((u32)d >> 0x10, hand_digits, defense_digits);
                             if (hand_atk_label.visible) {
                                 CardLayout_DrawHandCell(k, t, o->pos.h.x + hand_atk_label.x,
                                                         o->pos.h.y + hand_atk_label.y,
@@ -1272,8 +1271,16 @@ void Duel_DrawCardFrame(DisplayObject *object, GsOT *ordering_table, s32 screen_
                         }
 #endif
                         d = Duel_CalcCardStats(card);
+#ifdef MEMORIES_PC
                         Text_EncodeDecimalDigits((u16)d, 4, attack_digits);
+#else
+                        Text_EncodeDecimalDigits((s16)d, 4, attack_digits);
+#endif
+#ifdef MEMORIES_PC
+                        Text_EncodeDecimalDigits((u32)d >> 0x10, 4, defense_digits);
+#else
                         Text_EncodeDecimalDigits(d >> 0x10, 4, defense_digits);
+#endif
                         i = 3;
                         do {
                             k->uv.b.lo = attack_digits[i] * 8;
@@ -7454,7 +7461,11 @@ void DuelScene_UpdateBattle(void)
                 DisplayObject_StartAlphaTransition(o, b21, b21 + 0x40, 8);
             }
             result = Duel_CalcCardStats(&gDuel_aCardRecords[o->kind_index.card_record_index]);
+#ifdef MEMORIES_PC
+            o = CardPreview_CreateResourceObjects(0, result & 0xFFFF, (s32)((u32)result >> 16));
+#else
             o = CardPreview_CreateResourceObjects(0, result & 0xFFFF, result >> 16);
+#endif
             effects = gCardPreview_Resources;
             effects[0].stat_palette_flags |= 0x40;
             o->xy.h.x = 0xA;
@@ -7472,7 +7483,11 @@ void DuelScene_UpdateBattle(void)
                     DisplayObject_StartAlphaTransition(o, b21, b21 + 0x40, 8);
                 }
                 result = Duel_CalcCardStats(&gDuel_aCardRecords[o->kind_index.card_record_index]);
+#ifdef MEMORIES_PC
+                o = CardPreview_CreateResourceObjects(1, result & 0xFFFF, (s32)((u32)result >> 16));
+#else
                 o = CardPreview_CreateResourceObjects(1, result & 0xFFFF, result >> 16);
+#endif
                 if (gDuel_awSavedRecordFlags[1] & 0x800) {
                     effects[1].stat_palette_flags |= 0x80;
                 } else {
@@ -7850,10 +7865,7 @@ void DuelScene_UpdateBattle(void)
 #endif
                 gDuelEffect_pTrackedRequest = req;
 #ifdef MEMORIES_PC
-                /* The effect draws the number from a signed halfword: past
-                   32767 it gets the sign it needs (the colour) and the
-                   interpreter the rest (Memories_MipsWideDamage). */
-                req->number = Memories_MipsWideDamage(result);
+                DuelEffect_SetRequestNumber(req, result);
 #else
                 req->number = result;
 #endif
@@ -7920,7 +7932,7 @@ void DuelScene_UpdateBattle(void)
             }
             SD_SEPlayFull(req->phase + 0x10);
 #ifdef MEMORIES_PC
-            req->number = Memories_MipsWideDamage(result);
+            DuelEffect_SetRequestNumber(req, result);
 #else
             req->number = result;
 #endif
@@ -8725,7 +8737,6 @@ s32 Duel_CalcRankScoreChange(s32 rule, s32 value)
             return edited[(TABLES_RANK_STEPS - 1) * 2 + 1];
         }
     }
-#endif
     /* No halfword threshold is above 32767, where a mod's "limits" may take
        the remaining life points (types.h, LP16): the rule's last one ends the
        walk there, as the disc's 32767 means it to, rather than go on past
@@ -8733,6 +8744,7 @@ s32 Duel_CalcRankScoreChange(s32 rule, s32 value)
     if (value >= 0x7FFF) {
         return p[DUEL_RANK_SCORE_THRESHOLD_COUNT - 1].score_change;
     }
+#endif
     while (1) {
         if (value < p->threshold) {
             return p->score_change;
@@ -9944,7 +9956,11 @@ void DuelField_CreateCardInfoTextBox(DuelSelectionRecord *source, s32 card_recor
             }
             gText_GuardianGlyphCode = gText_GuardianGlyphCode + 0x17;
             value = Duel_CalcCardStats(record);
+#ifdef MEMORIES_PC
             gText_StagedValues[0].card_stats.attack = (u16)value;
+#else
+            gText_StagedValues[0].card_stats.attack = (s16)value;
+#endif
 #ifdef MEMORIES_PC
             gText_StagedValues[0].card_stats.defense = (u32)value >> 16;
 #else

@@ -356,6 +356,9 @@ DuelEffectRequest *DuelEffect_AllocateRequest(s32 id)
         p->y = 0;
         p->z = 0;
         p->number = 0;
+#ifdef MEMORIES_PC
+        p->number_magnitude = 0;
+#endif
         p->ordering_table_1 = b;
     }
 

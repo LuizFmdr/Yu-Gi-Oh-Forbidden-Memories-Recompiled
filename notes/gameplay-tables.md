@@ -488,16 +488,14 @@ for a card's printed stats only on the caller's -1, not on any value past
 32767; life points lowered by damage are not zeroed for looking negative;
 the rank's remaining LP past 32766 takes its rule's last row (the disc's
 lookup would walk off the table); and the AI's best-attack margin is held at
-65535. The one number the interpreted overlays get is the battle damage, in
-the damage effect's request, a signed halfword whose sign picks the colour:
-past 32767 the request carries 32767 with the damage's sign and the
-interpreter hands the whole value to the one load that draws it
-(`Memories_MipsWideDamage`, `src/pc/guest/mips.c`); while that number is
-drawn, the sixteen `sll`/`sra` 16 instructions of the bank's number routines
-keep the whole value, so all five digits show (the routines count digits from
-a signed halfword, which past 55535 came out short). The battle takes the
-whole damage back from `gDuel_awBattleDamage`, whose halfword keeps its low
-16 bits while the side that lost gives the sign.
+65535. The battle takes the whole damage back from `gDuel_awBattleDamage`,
+whose halfword keeps its low 16 bits while the side that lost gives the sign.
+The damage effect reads its number from the request's signed halfword: past
+32767 that holds 32767 with the damage's sign, for the colour, and
+`number_magnitude` (retail's padding) the whole of it
+(`DuelEffect_SetRequestNumber`, also for a mod that shows a damage of its own,
+as 3D Monsters does). Five digits are drawn as wide as four, so they stay on
+the screen. A mod that replaces the effect bank's code shows 32767 there.
 
 **On screen.** Nothing moves while every number fits in the digits the game
 gives it. Past them:
