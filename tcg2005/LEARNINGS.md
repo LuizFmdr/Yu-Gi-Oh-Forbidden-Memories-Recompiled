@@ -1,0 +1,44 @@
+# Native porting log
+
+## 2026-12-12 · First card import and native tests
+
+### What worked
+
+* The [Android release](https://github.com/krystalgamer/Yu-Gi-Oh-Forbidden-Memories-Recompiled/releases/tag/v0.3.0) already has a disc picker and mod importer. A data mod is enough to test collection changes immediately. The upstream [mod format](../notes/more-cards.md) saves added cards by identity. The preview uses the eight-digit TCG passcode in each key. A runtime slot such as 723 can change when another mod loads first.
+* We compiled YGOPro Core API 11 with the Lua revision pinned by its own submodule. Lua must be compiled as C++ with the core's configuration. On Android, the core's own NDK build produced an ARM64 shared library. The test binary and library both have 16 KiB load alignment. The test uses the C API and needs no PS1 memory layout.
+* A first turn starts with five cards each and a draw for player one. The engine asks about chains even with zero available responses. A client can pass those windows automatically. It must preserve the player's choice when a valid response exists.
+* A deterministic test gave player one a Normal Summon and a set trap. Player two could Special Summon Cyber Dragon only after the opponent had a monster. The opponent declined the trap, then activated it on a subsequent Normal Summon. The engine cleared both monster zones and put two cards in each Graveyard.
+* Five Python tests passed, including a ZIP install through the same [C importer](../src/pc/mods/import.c) used by Android and validation with the FM Editor's synthetic game data. The editor warns that the name of Gazelle the King of Mythical Beasts will be squeezed on the nameplate. We kept the full name.
+* Both Apple Silicon and the Android 14 ARM64 emulator initialized all 1,820 allowed entries in batches. This proves the selected scripts loaded. It says little about whether every interaction follows its 2005 ruling. The emulator ran a native test executable. The complete Android game, a physical phone and retail saves have not been tested here.
+
+### Where the data came from
+
+1. A single [YGOPRODeck API](https://ygoprodeck.com/api-guide/) query for first TCG dates through 2005 returned 1,845 rows. The checked-in [snapshot](data/releases.csv) contains just numeric identities and dates. Dates are a working filter, subject to corrections for regional releases and promotions. Use the committed snapshot for reproducible builds.
+2. Four non-playable World Championship prize cards were removed. A cross-check against the [Project Ignis GOAT list](https://github.com/ProjectIgnis/LFLists/blob/master/GOAT.lflist.conf) found two omissions confirmed by Konami, [Change of Heart](https://www.db.yugioh-card.com/yugiohdb/card_search.action?cid=4860&ope=2&request_locale=en) and [Anti-Spell Fragrance](https://www.db.yugioh-card.com/yugiohdb/card_search.action?cid=5008&ope=2&request_locale=en). The [Starter Deck release](https://www.db.yugioh-card.com/yugiohdb/card_calendar?dd=29&mm=3&mode=1&ope=1&page=1&request_locale=en&rp=99999&sess=1&sort=1) also corrected the year for Summoned Skull.
+3. [Project Ignis BabelCDB](https://github.com/ProjectIgnis/BabelCDB) supplies numeric game data and names for the local build. The engine treats nearby aliases as alternate printings. Barrel Dragon required a separate correction. Some distant aliases are distinct cards with a shared deck limit. Collapsing the Harpie Lady variants into one script would discard their effects.
+4. The [October list](https://yugipedia.com/wiki/October_2005_Lists) matches the [historical counts](https://omega.duelistsunite.org/banlist-timeline/2005-10-01) of 23 forbidden, 46 limited and 10 semi-limited. The 1,843 entries include forbidden cards for reference. The validator rejects them. The [retail table](../notes/card-catalog.csv) matched 421 by passcode or a unique name without a password. Treat the 1,422 unmatched records as candidates until alternate names have been reviewed.
+5. The preview includes only the 137 unmatched Normal Monsters. Their artwork and models come from similar disc cards at runtime. No new illustrations, original effect text, retail files or engine binaries go in the ZIP. The next task for the preview is to try a real purchase, duel, save and reload in a test slot.
+
+To investigate data changes, fetch a fresh response once, then inspect the diff before accepting it. Keep the download in the ignored build directory.
+
+```sh
+curl -fsSL 'https://db.ygoprodeck.com/api/v7/cardinfo.php?startdate=1999-01-01&enddate=2005-12-31&dateregion=tcg_date&misc=yes' -o tmp/tcg2005/input.json
+python3 tcg2005/catalog.py --refresh tmp/tcg2005/input.json
+git diff -- tcg2005/data/releases.csv
+make -C tcg2005 test
+```
+
+### Historical accuracy and distribution
+
+The GOAT preset supplies a starting point for mechanics. The October list and December cutoff are separate. [Konami's Time Wizard guidance](https://www.yugioh-card.com/en/play/alternate_format_tournaments/time-wizard/) also calls for the rules and card behavior from the selected date. Today's official scripts can have later errata. Add regression cases before selecting a historical replacement. Generated tokens and other helper records may require data outside the deck whitelist. Keep those records separate from deck eligibility.
+
+Player-supplied media keeps game files out of the new deliverables. It cannot establish permission for every use of code, data or branding. The [port's license](../LICENSE) expressly limits its scope. Check [YGOPro Core](https://github.com/edo9300/ygopro-core/blob/master/LICENSE) and [CardScripts](https://github.com/ProjectIgnis/CardScripts#copyright-notice-and-license) separately, both identify AGPL terms. The dependency pins in [fetch.py](fetch.py) are for local development. No combined application has been published.
+
+### Applying this to Power of Chaos
+
+For **Yugi the Destiny**, **Kaiba the Revenge** and **Joey the Passion**, there is no assumption that a PC disc has the same format, loader or license as this project. None of those discs has been inspected.
+
+* Reuse the date filter, deck checks, engine message handling and scripted tests. Give each title its own release profile and player-owned data directory. Use passcodes to relate cards across releases when present.
+* Start with an inventory of the user's media and supported versions. Record only file names, sizes and hashes in a compatibility manifest. Keep local imports and saves out of version control. Never overwrite the original installation or shared PC progression.
+* Prototype a read-only importer with synthetic files first. Exercise incomplete imports, a second import, interrupted extraction, Android storage limits and a clean uninstall. Load assets locally only when the player has supplied them and the format is supported.
+* A Windows executable alone does not supply a native ARM64 interface. Establish which source is available for adaptation and what must be implemented independently. Test one original Android duel screen before committing to the other titles. No Power of Chaos port is part of this milestone.
