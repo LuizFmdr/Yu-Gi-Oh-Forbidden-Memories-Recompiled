@@ -8,6 +8,7 @@ extern void AiScript_Init(u8 *);
 extern s32 AiScript_Run(void);
 extern void AiScript_EndHand(void), AiScript_EndField(void), AiScript_PlayFieldCard(void);
 int VSync(int mode) { (void)mode; abort(); }
+int Platform_VirtualClock(void) { abort(); }
 void test_guest_bzero(void *p, size_t length) { memset(GuestRuntime_ResolveData(p, length), 0, length); }
 int main(void) {
     MemoriesMemory *memory = calloc(1, sizeof(*memory)); assert(memory && !GuestRuntime_Bind(memory));
