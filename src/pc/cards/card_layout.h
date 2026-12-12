@@ -93,6 +93,10 @@ int CardLayout_StarsCentered(void);
  * entry. Unlike CardLayout_Get this is a pure lookup: render replay can ask
  * it after the game has moved on to another card without changing state. */
 int CardLayout_TitleStyled(int card_id);
+/* The font file the card's style sets its name in ("title" "font"), "" for
+ * none; its height in *size and the mod whose it is in *mod (title_font.h). */
+#define CARD_LAYOUT_TITLE_FONT_SIZE 13   /* the retail plates' */
+const char *CardLayout_TitleFont(int card_id, int *size, int *mod);
 /* True when the current style's frame/title plate is hidden: the one thing that tells a
  * call site "there's no plate behind what I'm about to draw anymore"
  * without it having to infer that from an unrelated element. False with no

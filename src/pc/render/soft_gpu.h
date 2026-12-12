@@ -172,7 +172,8 @@ unsigned long long SoftGpu_UndoSaves(void);
  * field_models.c; bank 1 also its Card art glow, at x 0x100); 13 the card
  * frames (card_layout_art.c); 14 the star, attribute and type icons and the
  * duel UI's pictures (duel_ui.c), at places of their own; 15 the added
- * glyphs (glyphs.h); 17 and 18 a bigger battle model's own texture pages,
+ * glyphs (glyphs.h); 16 the card frames' small sprites (card_layout_art.c,
+ * hand, field and Library); 17 and 18 a bigger battle model's own texture pages,
  * slot 0's and slot 1's (battle_models.c). */
 #define SOFT_GPU_BANKS 32
 /* A polygon's page word's bank bits for `bank` (0-31). */

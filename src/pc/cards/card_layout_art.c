@@ -21,7 +21,11 @@
 
 #define FRAME_BANK 13   /* 1-12 the 3D Monsters mod, 14 star icons, 15 glyphs, 0 is real VRAM */
 /* An 8bpp texture page starts on a 64-word boundary. */
-#define LAYOUT_TPAGE(x, y) (0x80 | (FRAME_BANK << 11) | ((x) / 64) | (((y) / 256) << 4))
+#define BANK_TPAGE(bank, x, y) ((int)SOFT_GPU_BANK_TPAGE(bank) | 0x80 | ((x) / 64) | (((y) / 256) << 4))
+#define LAYOUT_TPAGE(x, y) BANK_TPAGE(FRAME_BANK, x, y)
+/* The sprites of which many styles show at once (the hand's, the field's, the Library grid's icons): a bank of
+ * their own, a polygon's only (soft_gpu.h). */
+#define SPRITE_BANK 16
 
 /* Every cell function starts here (defined after the caches it drops): a mod
  * switched on or off since the last call may have different pictures under the
@@ -115,9 +119,12 @@ typedef char frame_palettes_fit_the_bank_width[FRAME_SLOTS * 256 <= 1024 ? 1 : -
  * once (slots, the one asked for longest ago replaced), each its own cell
  * and palette. A picture is decoded once, when it takes a slot.
  *
- * The cells are in the lower half of the bank (see the map above
- * CardLayoutArt_StatLabelCell): x, y in halfwords, and the palette's row;
- * every palette is at SMALL_CLUT_X. */
+ * A slot replaced while a quad of this frame still names it draws the new
+ * picture in the old one's place: a kind needs as many slots as it can show
+ * pictures at once. The Library grid shows some two hundred cards and the
+ * field twenty, so theirs are in SPRITE_BANK, with room; the captions and
+ * stars, of two cards at most, in the lower half of the frames' bank (see the
+ * map above CardLayoutArt_StatLabelCell), their palettes at SMALL_CLUT_X. */
 #define SMALL_CLUT_X 512
 typedef struct {
     char path[1024];
@@ -131,24 +138,27 @@ typedef struct {
     const char *what;
     int w, h, pad;            /* texels; pad: bank_pad_edge's extra row and column */
     int count;
-    const short (*cell)[3];   /* x, y, palette row */
+    const short (*cell)[3];   /* x, y (halfwords), palette row, in FRAME_BANK; NULL: in SPRITE_BANK, placed by: */
     SmallSlot *slots;
+    int stride, y, first_palette;   /* the cells' step across, their row, and the first one's palette */
 } SmallKind;
+typedef struct {
+    int bank, x, y, clut_x, clut_y;
+} SmallPlace;
 static unsigned long long small_clock;
 
-/* 52x60 cells (27x61 halfwords with the padded edge). */
+/* SPRITE_BANK's map, in halfwords: a row of cells a kind, 1024 across, each cell inside one texture page, then
+ * the palettes (256 each, four a row) from SPRITE_CLUT_Y.
+ *
+ *   library     64 x  7x15 (12x14 texels and the padded edge), 8 apart: y 0..14
+ *   hand        16 x 27x61 (52x60), 32 apart: y 16..76
+ *   field       32 x 27x61, 32 apart: y 80..140
+ *   field back  32 x 27x61, 32 apart: y 144..204
+ *   palettes    144: y 256..291 */
 #define SPRITE_W 52
 #define SPRITE_H 60
-static const short hand_cells[][3] = {
-    {640, 335, 476}, {667, 335, 477}, {694, 335, 478}, {721, 335, 479}, {748, 335, 480}, {775, 335, 481}};
-static const short field_cells[][3] = {
-    {802, 335, 482}, {829, 335, 483}, {856, 335, 484}, {768, 396, 485}, {795, 396, 486}};
-static const short field_back_cells[][3] = {
-    {822, 396, 487}, {849, 396, 488}, {612, 256, 489}, {612, 317, 490}, {612, 378, 491}};
-/* 12x14 cells (7x15 with the padded edge). */
-static const short library_cells[][3] = {
-    {784, 320, 468}, {791, 320, 469}, {798, 320, 470}, {805, 320, 471},
-    {812, 320, 472}, {819, 320, 473}, {826, 320, 474}, {833, 320, 475}};
+#define SPRITE_CLUT_Y 256
+enum { LIBRARY_SLOTS = 64, HAND_SLOTS = 16, FIELD_SLOTS = 32, FIELD_BACK_SLOTS = 32 };
 /* 64x32 cells (32x32), not padded: the captions' own draw reads inside them. */
 static const short stat_label_cells[][3] = {
     {640, 288, 457}, {672, 288, 458}, {704, 288, 459}, {736, 288, 460},
@@ -159,34 +169,55 @@ static const short type_label_cells[][3] = {
 /* 32x32 cells (16x32 halfwords), not padded: a custom level star, a few at once (an attack shows two cards). */
 static const short star_cells[][3] = {{640, 396, 492}, {656, 396, 493}, {672, 396, 494}, {688, 396, 495}};
 #define SLOTS_OF(cells) ((int)(sizeof(cells) / sizeof(cells[0])))
-static SmallSlot hand_slots[SLOTS_OF(hand_cells)], field_slots[SLOTS_OF(field_cells)],
-    field_back_slots[SLOTS_OF(field_back_cells)], library_slots[SLOTS_OF(library_cells)],
-    stat_label_slots[SLOTS_OF(stat_label_cells)], type_label_slots[SLOTS_OF(type_label_cells)],
+static SmallSlot hand_slots[HAND_SLOTS], field_slots[FIELD_SLOTS], field_back_slots[FIELD_BACK_SLOTS],
+    library_slots[LIBRARY_SLOTS], stat_label_slots[SLOTS_OF(stat_label_cells)], type_label_slots[SLOTS_OF(type_label_cells)],
     star_slots[SLOTS_OF(star_cells)];
-static SmallKind hand_kind = {"hand frame", SPRITE_W, SPRITE_H, 1, SLOTS_OF(hand_cells), hand_cells, hand_slots};
-static SmallKind field_kind = {"field frame", SPRITE_W, SPRITE_H, 1, SLOTS_OF(field_cells), field_cells, field_slots};
-static SmallKind field_back_kind = {"field back", SPRITE_W, SPRITE_H, 1, SLOTS_OF(field_back_cells),
-                                    field_back_cells, field_back_slots};
-static SmallKind library_kind = {"library icon", 12, 14, 1, SLOTS_OF(library_cells), library_cells, library_slots};
+static SmallKind library_kind = {"library icon", 12, 14, 1, LIBRARY_SLOTS, NULL, library_slots, 8, 0, 0};
+static SmallKind hand_kind = {"hand frame", SPRITE_W, SPRITE_H, 1, HAND_SLOTS, NULL, hand_slots, 32, 16, LIBRARY_SLOTS};
+static SmallKind field_kind = {"field frame", SPRITE_W, SPRITE_H, 1, FIELD_SLOTS, NULL, field_slots, 32, 80,
+                               LIBRARY_SLOTS + HAND_SLOTS};
+static SmallKind field_back_kind = {"field back", SPRITE_W, SPRITE_H, 1, FIELD_BACK_SLOTS, NULL, field_back_slots,
+                                    32, 144, LIBRARY_SLOTS + HAND_SLOTS + FIELD_SLOTS};
 static SmallKind stat_label_kind = {"stat label", 64, 32, 0, SLOTS_OF(stat_label_cells), stat_label_cells,
-                                    stat_label_slots};
+                                    stat_label_slots, 0, 0, 0};
 static SmallKind type_label_kind = {"type label", 64, 32, 0, SLOTS_OF(type_label_cells), type_label_cells,
-                                    type_label_slots};
-static SmallKind star_kind = {"level star", 32, 32, 0, SLOTS_OF(star_cells), star_cells, star_slots};
+                                    type_label_slots, 0, 0, 0};
+static SmallKind star_kind = {"level star", 32, 32, 0, SLOTS_OF(star_cells), star_cells, star_slots, 0, 0, 0};
 static SmallKind *const small_kinds[] = {&hand_kind, &field_kind, &field_back_kind, &library_kind,
                                          &stat_label_kind, &type_label_kind, &star_kind};
+
+/* Where slot `i` of `kind` is. */
+static SmallPlace small_place(const SmallKind *kind, int i)
+{
+    SmallPlace place;
+    if (kind->cell) {
+        place.bank = FRAME_BANK;
+        place.x = kind->cell[i][0];
+        place.y = kind->cell[i][1];
+        place.clut_x = SMALL_CLUT_X;
+        place.clut_y = kind->cell[i][2];
+    } else {
+        place.bank = SPRITE_BANK;
+        place.x = i * kind->stride;
+        place.y = kind->y;
+        place.clut_x = (kind->first_palette + i) % 4 * 256;
+        place.clut_y = SPRITE_CLUT_Y + (kind->first_palette + i) / 4;
+    }
+    return place;
+}
 
 /* `path`'s cell of `kind`, decoded and stored into a slot first when it is in
  * none; 0 when there is no picture or it cannot be read. */
 static int small_cell(SmallKind *kind, const char *path, int *tpage, int *u, int *v, int *clut, int *w, int *h)
 {
     SmallSlot *slot = NULL;
+    SmallPlace at;
     uint16_t *bank;
     char why[128];
-    int i, x, y, cx, cy, row;
+    int i, x, y, cx, cy;
 
     sync_with_mods();
-    if (!path || !*path || !(bank = SoftGpu_Bank(FRAME_BANK))) return 0;
+    if (!path || !*path || !(bank = SoftGpu_Bank(kind->cell ? FRAME_BANK : SPRITE_BANK))) return 0;
     for (i = 0; i < kind->count && !slot; i++) {
         if (kind->slots[i].used && !strcmp(kind->slots[i].path, path)) slot = &kind->slots[i];
     }
@@ -210,10 +241,9 @@ static int small_cell(SmallKind *kind, const char *path, int *tpage, int *u, int
     }
     slot->used = ++small_clock;
     if (!slot->indices) return 0;
-    i = (int)(slot - kind->slots);
-    cx = kind->cell[i][0];
-    cy = kind->cell[i][1];
-    row = kind->cell[i][2];
+    at = small_place(kind, (int)(slot - kind->slots));
+    cx = at.x;
+    cy = at.y;
     if (!slot->stored) {
         for (y = 0; y < kind->h; y++) {
             for (x = 0; x < kind->w; x += 2) {
@@ -222,18 +252,18 @@ static int small_cell(SmallKind *kind, const char *path, int *tpage, int *u, int
             }
         }
         if (kind->pad) bank_pad_edge(bank, cx, cy, kind->w, kind->h);
-        memcpy(&bank[row * SOFT_GPU_WIDTH + SMALL_CLUT_X], slot->clut, sizeof(slot->clut));
+        memcpy(&bank[at.clut_y * SOFT_GPU_WIDTH + at.clut_x], slot->clut, sizeof(slot->clut));
         slot->stored = 1;
         if (slot->png_w > 0 && slot->png_h > 0) {
             TexturePack_BankSpritesUseOwner(TEXTURE_BANK_OWNER_LAYOUT_FRAME);
-            TexturePack_AddBankSprite(FRAME_BANK, cx & ~63, cy & ~255, 1, SMALL_CLUT_X, row, (cx & 63) * 2, cy & 255,
+            TexturePack_AddBankSprite(at.bank, cx & ~63, cy & ~255, 1, at.clut_x, at.clut_y, (cx & 63) * 2, cy & 255,
                                       kind->w, kind->h, path);
         }
     }
-    *tpage = LAYOUT_TPAGE(cx, cy);
+    *tpage = BANK_TPAGE(at.bank, cx, cy);
     *u = (cx & 63) * 2;   /* texels: two a halfword at 8bpp */
     *v = cy & 255;
-    *clut = (row << 6) | (SMALL_CLUT_X / 16);
+    *clut = (at.clut_y << 6) | (at.clut_x / 16);
     *w = kind->w;
     *h = kind->h;
     return 1;
@@ -594,10 +624,7 @@ int CardLayoutArt_DigitCell(int digit, int dim, int *tpage, int *u, int *v, int 
  *   type labels  8 x 32x32: x=640..895, y256..287
  *   stat labels  8 x 32x32: x=640..895, y288..319
  *   titles       3 x 48x14: x=640..783, y320..333
- *   library      8 x 7x15:  x=784..839, y320..334
- *   hand, field  27x61:     x=640..882, y335..395; x=768..875, y396..456;
- *   field back              x=612..638, y256..438
- *   their palettes          x=512..767, y449..491, one row each
+ *   their palettes          x=512..767, y449..467 and 492..495, one row each
  *   card back  pixels 896..1023, y256..510; CLUT 768..1023, y511
  *
  * Full 256-entry CLUT widths are called out because treating them as one

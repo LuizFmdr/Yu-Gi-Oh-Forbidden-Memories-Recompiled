@@ -30,6 +30,7 @@
 #include "pc/platform/settings.h"
 #include "pc/render/soft_gpu.h"
 #include "pc/cards/art.h"
+#include "pc/cards/title_font.h"
 #include "pc/cards/cards.h"
 #include "pc/cards/fields.h"
 #include "pc/cards/tables.h"
@@ -888,7 +889,8 @@ int HdText_TitleCard(int page_x, int page_y, int u, int v, int wanted, int *atla
     const TitleUpload *upload = NULL;
     char name[128];
     uint32_t hash = 2166136261u;
-    const char *c;
+    const char *c, *font;
+    int size;
     if (wanted < 2 || wanted > MAX_FACTOR || !words) return 0;
     for (i = 0; i < TITLE_UPLOADS; i++) {
         const TitleUpload *at = &title_uploads[i];
@@ -902,6 +904,9 @@ int HdText_TitleCard(int page_x, int page_y, int u, int v, int wanted, int *atla
     if (!upload || title_sum(words, upload->x, upload->y) != upload->sum) return 0;
     if (!Cards_NameUtf8(upload->card, name, sizeof(name))) return 0;
     for (c = name; *c; c++) hash = (hash ^ (unsigned char)*c) * 16777619u;
+    font = TitleFont_Of(upload->card, &size);   /* its frame style's own */
+    for (c = font; *c; c++) hash = (hash ^ (unsigned char)*c) * 16777619u;
+    if (*font) hash = (hash ^ (unsigned)size) * 16777619u;
     if (wanted != factor && !make_atlas(wanted)) return 0;
     title_clock++;
     for (i = 0; i < TITLE_PLACES; i++) {
@@ -914,7 +919,8 @@ int HdText_TitleCard(int page_x, int page_y, int u, int v, int wanted, int *atla
         int y0 = (TITLE_TOP + oldest / TITLES_ACROSS) * CELL * factor, y;
         for (y = 0; y < CELL * factor; y++) memset(atlas + (size_t)(y0 + y) * side + x0, 0, (size_t)CARD_TITLE_WIDTH * factor);
         titles[oldest].card = 0;
-        if (!CardArt_TitlePicture(name, factor, atlas + (size_t)y0 * side + x0, side)) return 0;
+        if (!(*font ? CardArt_TitlePictureIn(font, size, name, factor, atlas + (size_t)y0 * side + x0, side)
+                    : CardArt_TitlePicture(name, factor, atlas + (size_t)y0 * side + x0, side))) return 0;
         if (y0 < first_dirty || last_dirty < first_dirty) first_dirty = y0;
         if (y0 + CELL * factor - 1 > last_dirty) last_dirty = y0 + CELL * factor - 1;
         titles[oldest].card = upload->card;

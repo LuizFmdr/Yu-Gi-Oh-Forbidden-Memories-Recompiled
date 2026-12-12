@@ -193,6 +193,7 @@ checked as well, when it starts.
 | 27 | the release after v0.3.0 | a frame style's `stars` picture, `game_frame` and `parts_over_art`, a `color` on the ATK/DFD labels and digit strips, and a card's `art_transparent` (card_layout, [Frame styles](#frame-styles-and-the-rules-that-pick-them)); a `card_layout` of `frame_styles` alone, which no longer replaces another mod's layout ([Layouts of several mods](#layouts-of-several-mods)) |
 | 31 | the release after v0.3.0 | a variant of a card another entry added: its `copy` is that card's identity, `"mod-id:key"` ([Variants](more-cards.md#variants-alternate-versions-of-a-card)) |
 | 32 | the release after v0.3.0 | a card's `finish`, a foil shimmer over the card in its big view ([The manifest](more-cards.md#the-manifest)) |
+| 33 | the release after v0.3.0 | a frame style's own font for the card's name: `title`'s `font` and `font_size` ([Card layout](#card-layout-repositioning-or-hiding-the-big-card-display)) |
 
 The FM Editor writes `min_api` on save as the lowest one of these that has
 everything the mod uses, never lowering one written higher, and its Mod
@@ -1612,7 +1613,35 @@ position in the stat band keeps it clear of `art`'s own rect.
 A full-bleed style may retain the card's ordinary, localized name with
 `"title": {"x": 12, "y": 14}` inside that `frame_styles` entry. Its
 coordinates are from the frame's top-left; without this object, full-bleed
-frames leave the retail name sprite out.
+frames leave the retail name sprite out. The name is **white** there unless
+the object has a `color`, so each style picks the one its frame needs:
+
+```json
+"frame_styles": {
+  "xyz":     { "image": "xyz.png",     "title": {"x": 12, "y": 14} },
+  "synchro": { "image": "synchro.png", "title": {"x": 12, "y": 14, "color": {"r": 0, "g": 0, "b": 0}} }
+}
+```
+
+A `color`'s channels go from 0 to **128**, not 255: 128 is the whole of it
+(`{"r": 128, "g": 64, "b": 0}` is orange), and black is three zeros. The
+FM Editor's Frames page has a color box that writes it. `atk`, `def`,
+`stars`, `attribute`, `spell`'s `icon`, `atk_label` and `dfd_label` take a
+`color` too; theirs multiplies the picture's own, so it darkens or tints it.
+On the game's own frame the name is the game's black one, which no color
+lightens.
+
+The same object takes a `font`, a TrueType or OpenType file in the mod's
+folder, for the names of the cards the style draws, and a `font_size` from 6
+to 20 (13 when left out, the height of the game's own):
+
+```json
+"title": {"x": 12, "y": 14, "font": "frames/my-font.ttf", "font_size": 12}
+```
+
+A name too long for the plate is squeezed into it, as the game's are, and a
+letter the font lacks comes from the usual one. A card whose entry gives a
+`title` PNG keeps it. Ship only a font whose license lets you.
 
 Any movable card part can be left out with `"hide": true`: `title`, `art`,
 `attribute` (or a spell style's `spell.icon`), `stars`, `atk` and `def`
@@ -1854,6 +1883,8 @@ disagree. Three keys say it:
   ```
   `library_icon` is a PNG reduced to the Library grid's 12x14
   cell; without it, the grid uses the style's `hand_color` palette row.
+  Up to 64 different icons show at once, and 16 different `hand_image`s, 32
+  `field_image`s and 32 `field_back_image`s.
   `full_bleed` defaults on for a style with an `image`; set it to `false`
   for a palette-only fallback style, so cards that do not select a custom
   image keep the retail full-card frame.
@@ -1939,7 +1970,9 @@ ATTRIBUTE` instead answer from `spell`'s `art`/`icon` for those four classes:
 a different place for the same elements, not different ones --
 func_80028B08.c still draws retail's own art/attribute textures there,
 unchanged, just stretched into `spell`'s box instead of `art`'s/
-`attribute`'s. Retail's elemental-attribute texture is not meaningful for
+`attribute`'s. A style's own `art` places the picture on these cards as well
+(the FM Editor writes `art` in every style), unless the style has a `spell`
+`art`; only the layout's shared `art` is the monsters' alone. Retail's elemental-attribute texture is not meaningful for
 a non-monster card, so what actually shows in `icon`'s box today is
 whatever that read happens to be -- a mod wanting something deliberate
 there (a card-kind badge, say) has nowhere resident to read one from yet;

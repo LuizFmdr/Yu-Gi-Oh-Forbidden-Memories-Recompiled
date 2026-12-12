@@ -333,6 +333,14 @@ class FeatureTest(unittest.TestCase):
         self.assertEqual(self.needs({"cards": [{"copy": 1, "id": "a", "finish": "royal"}]}), 32)
         self.assertEqual(self.needs({"cards": [{"copy": 1, "id": "a"}]}), 0)
 
+    def test_api_33_title_font(self):
+        """A style's font for the card's name (notes/modding.md): a game of API 32 sets it in the usual one."""
+        style = {"image": "f.png", "title": {"x": 12, "y": 14, "font": "matrix.ttf"}}
+        self.assertEqual(self.needs({"card_layout": {"frame_styles": {"a": style}}}), 33)
+        self.assertEqual(self.needs({"card_layout": {"title": {"font": "matrix.ttf"}}}), 33)
+        del style["title"]["font"]
+        self.assertLess(self.needs({"card_layout": {"frame_styles": {"a": style}}}), 33)
+
     def test_reasons_are_the_highest_apis(self):
         api, reasons = compat.required({"card_text_colors": {}, "ui": {}, "limits": {"swords_turns": 5}})
         self.assertEqual(api, 11)

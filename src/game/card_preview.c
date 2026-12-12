@@ -21,6 +21,8 @@
 #ifdef MEMORIES_PC
 #include "pc/cards/cards.h"
 #include "pc/text/hd_text.h"
+#include "pc/render/gl_picture.h"
+#include "pc/cards/title_font.h"
 #endif
 #ifdef MEMORIES_PC
 #include "../psyq/libgpu.h"
@@ -448,6 +450,10 @@ void CardPreview_HandleResourceTransfer(FileTransferDescriptor *object, s32 mode
     e->rects[2].x = x;
 #endif
     e->rects[2].y = e->src_y + 0x60;
+#ifdef MEMORIES_PC
+    /* The name in the card's frame style's own font (title_font.h). */
+    TitleFont_Apply(e->card_id, image_source);
+#endif
     LoadImage(rect, image_source);
 #ifdef MEMORIES_PC
     /* HD text sets the card's title anew from its name (hd_text.h). */
@@ -720,7 +726,10 @@ void CardPreview_DrawDetailPanel(DisplayObject *obj, GsOT *ordering_table) {
     PRM->xy.h.y = win->xy.h.y + title_layout.y;
     PRM->rgb.word = CardLayout_Tint(win->rgb.word, title_layout.r, title_layout.g, title_layout.b);
     if (title_layout.visible) {
-        if (!HdText_Enabled() && CardLayout_FullBleed() && !CardLayout_GameTitle() &&
+        /* The name as a white mask, which its color tints, unless the HD text draws it (white there too): that is the
+         * GPU picture's alone, from 2x on. At 1x, or drawn by the CPU, the game's own name is black, which shows no
+         * color, and black tinted to black is a texel that is not drawn at all. */
+        if (!(HdText_Enabled() && GlPicture_Scale() >= 2) && CardLayout_FullBleed() && !CardLayout_GameTitle() &&
             CardLayout_DrawTitleMask(PRM, PRM->xy.h.x, PRM->xy.h.y, ordering_table, arg, PRM->rgb.word, origin)) {
             /* The low-resolution white mask was submitted. */
         } else

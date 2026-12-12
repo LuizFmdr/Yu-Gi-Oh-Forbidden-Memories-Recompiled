@@ -5,6 +5,8 @@
  * without one it skips (77), as the game leaves the plate alone then.
  * MEMORIES_PLATE_DUMP=1 prints each plate, a digit an ink. */
 #include "pc/cards/art.h"
+#include <ft2build.h>
+#include FT_FREETYPE_H
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -139,6 +141,22 @@ int main(void)
     CardArt_TitleFromName("Elfa Dançarina", plate);
     CardArt_TitleFromName("Elfa Dançarina", wide_plate);
     CHECK(!memcmp(plate, wide_plate, sizeof(plate)), "the same name set twice differs");
+    /* A font of a mod's own (a frame style's "font"): the serif's own file gives the serif's plate, smaller when a
+     * size says so, and a file that is no font changes nothing. */
+    {
+        FT_Face serif = CardArt_SerifFace();
+        const char *file = serif->stream ? (const char *)serif->stream->pathname.pointer : NULL;
+        CHECK(!CardArt_FontOpens("no-such-font.ttf") && !CardArt_FontOpens(__FILE__), "a file that is no font opens");
+        memcpy(wide_plate, plate, sizeof(plate));
+        CHECK(!CardArt_TitleFromNameIn("no-such-font.ttf", 13, "Other", plate), "set in no font");
+        CHECK(!memcmp(plate, wide_plate, sizeof(plate)), "a font that does not open changed the plate");
+        if (file) {
+            CHECK(CardArt_TitleFromNameIn(file, 13, "Elfa Dançarina", plate), "%s does not open", file);
+            CHECK(!memcmp(plate, wide_plate, sizeof(plate)), "the serif's own file draws another plate");
+            CHECK(CardArt_TitleFromNameIn(file, 8, "Elfa Dançarina", plate), "%s at 8", file);
+            CHECK(measure(plate).right < measure(wide_plate).right, "8 pixels are as wide as 13");
+        }
+    }
     if (failures) return 1;
     printf("card plates ok\n");
     return 0;

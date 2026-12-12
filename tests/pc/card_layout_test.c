@@ -1250,6 +1250,55 @@ static void movable_parts_can_hide(void)
     CHECK(p.visible && p.x == 80);                  /* style owns its whole part */
 }
 
+/* A style's own "art" is the picture's place on a spell or trap too (the FM Editor writes that key for every
+ * style), after its "spell" art and before the layout's shared one; the layout's shared "art" is the monsters'. */
+static void a_styles_art_is_for_spells_too(void)
+{
+    CardLayoutPart p;
+
+    reset();
+    fake_card_type[0] = CARD_TYPE_TRAP;
+    add_mod("x", "/mods/x",
+            "{\"id\": \"x\", \"card_layout\": {\"art\": {\"x\": 1, \"y\": 2}, \"spell\": {\"art\": {\"x\": 3, \"y\": 4}},"
+            "\"frame_styles\": {\"own\": {\"image\": \"f.png\", \"hand_color\": \"pink\", \"art\": {\"x\": 15, \"y\": 40, \"width\": 110}},"
+            "\"both\": {\"image\": \"f.png\", \"hand_color\": \"pink\", \"art\": {\"x\": 15}, \"spell\": {\"art\": {\"x\": 21, \"y\": 22}}},"
+            "\"none\": {\"image\": \"f.png\", \"hand_color\": \"pink\"}}, \"default_style\": \"own\"}}",
+            1, "full_bleed", 1);
+    CardLayout_SetCard(0);
+    p = CardLayout_Part(CARD_LAYOUT_ART);
+    CHECK(p.x == 15 && p.y == 40 && p.w == 110 && p.h == 0x60);
+    snprintf(fake_frame_style[0], sizeof(fake_frame_style[0]), "%s", "both");
+    CardLayout_SetCard(0);
+    p = CardLayout_Part(CARD_LAYOUT_ART);
+    CHECK(p.x == 21 && p.y == 22);
+    snprintf(fake_frame_style[0], sizeof(fake_frame_style[0]), "%s", "none");
+    CardLayout_SetCard(0);
+    p = CardLayout_Part(CARD_LAYOUT_ART);
+    CHECK(p.x == 3 && p.y == 4);
+    reset();
+}
+
+/* The card's name in a style's own font: the style's "title", else the layout's; its size 6 to 20, 13 left out. */
+static void a_style_names_its_font(void)
+{
+    int size = 0, mod = -1;
+
+    reset();
+    CHECK(!*CardLayout_TitleFont(0, &size, &mod) && size == 13);
+    add_mod("x", "/mods/x",
+            "{\"id\": \"x\", \"card_layout\": {\"frame_styles\": {"
+            "\"own\": {\"image\": \"f.png\", \"hand_color\": \"pink\", \"title\": {\"font\": \"a/b.ttf\", \"font_size\": 99}},"
+            "\"out\": {\"image\": \"f.png\", \"hand_color\": \"pink\", \"title\": {\"font\": \"../b.ttf\"}},"
+            "\"none\": {\"image\": \"f.png\", \"hand_color\": \"pink\"}}, \"default_style\": \"own\"}}",
+            1, "full_bleed", 1);
+    CHECK(!strcmp(CardLayout_TitleFont(0, &size, &mod), "/mods/x/a/b.ttf") && size == 20 && mod == 0);
+    snprintf(fake_frame_style[0], sizeof(fake_frame_style[0]), "%s", "out");
+    CHECK(!*CardLayout_TitleFont(0, &size, &mod) && notes == 1);
+    snprintf(fake_frame_style[0], sizeof(fake_frame_style[0]), "%s", "none");
+    CHECK(!*CardLayout_TitleFont(0, &size, &mod) && size == 13);
+    reset();
+}
+
 /* CardLayout_TypeLabel: a style's own replacement for retail's "[Normal
  * Magic Card]"/"[Trap Card]"/"[Ritual Magic Card]"/"[Equip Magic Card]"
  * caption, one entry a card type, independently hideable even with no
@@ -1535,6 +1584,8 @@ int main(void)
     partial_art_rect_uses_retail_defaults();
     frame_box_is_bounded();
     movable_parts_can_hide();
+    a_styles_art_is_for_spells_too();
+    a_style_names_its_font();
     type_label_replaces_and_hides();
     styles_only_does_not_shadow();
     style_owner_gate();

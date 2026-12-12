@@ -796,7 +796,8 @@ that the game leaves out).
   digits, stat captions or type captions) or a card-view element. The front
   preview is a game-scale card viewer: drag title, art, stars, attribute,
   values and captions; use the wheel or width/height fields where the game
-  permits a size; and hide any movable element. The **Hand** category has its
+  permits a size; give the card name a color and a font of its own (and tint the values,
+  captions, stars and icons); and hide any movable element. The **Hand** category has its
   own 52x60 preview and independently edits the hand artwork, ATK/DEF digit
   rows, and their sword/shield markers; field and Library images belong to
   their respective game screens. The assignment panel can set a global,

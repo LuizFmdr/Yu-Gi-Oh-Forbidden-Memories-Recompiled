@@ -88,7 +88,7 @@ static void mod_file(int mod, const char *file, const char *what, char *out, siz
     out[0] = 0;
     if (file && *file) {
         if (!Paths_Contained(file) || snprintf(out, size, "%s/%s", Mods_Directory(mod), file) >= (int)size) {
-            Mods_Note(Mods_Id(mod), "card_layout: %s \"image\" \"%s\" is outside the mod", what, file);
+            Mods_Note(Mods_Id(mod), "card_layout: %s: \"%s\" is outside the mod", what, file);
             out[0] = 0;
         }
     }
@@ -930,6 +930,21 @@ int CardLayout_TitleStyled(int card_id)
     return layout_part(style_node_of(&style, owner_mod), layout_of(owner_mod), "title") != NULL;
 }
 
+const char *CardLayout_TitleFont(int card_id, int *size, int *mod)
+{
+    static char path[1024];
+    CardLayoutFrameStyle style;
+    const JsonValue *title;
+
+    path[0] = 0;
+    *size = CARD_LAYOUT_TITLE_FONT_SIZE;
+    if (!resolve_style(card_id, &style, 0, mod)) return path;
+    title = layout_part(style_node_of(&style, *mod), layout_of(*mod), "title");
+    mod_file(*mod, Json_String(Json_Member(title, "font"), NULL), "\"title\" \"font\"", path, sizeof(path));
+    *size = bounded_coordinate(title, "font_size", CARD_LAYOUT_TITLE_FONT_SIZE, 6, 20);
+    return path;
+}
+
 int CardLayout_StarsCentered(void)
 {
     LayoutSource source = current_source();
@@ -1082,10 +1097,14 @@ CardLayoutPart CardLayout_Part(CardLayoutElement element)
          * the retail art rectangle.  That makes {"y": 84} a useful
          * position-only override, rather than silently leaving the retail
          * sprite at its original position.  Spell reads "spell"."art"
-         * instead of "art" -- magic/trap/ritual's own art box, not
-         * monster's. */
-        if (spell) part = Json_Member(layout_part(style_node, source.layout, "spell"), "art");
-        else part = layout_part(style_node, source.layout, "art");
+         * first -- magic/trap/ritual's own art box, not monster's. */
+        if (spell) {
+            /* A style's own "art" is its picture's place whatever card wears it, as the FM Editor writes it, unless
+             * the style has a "spell" art too; the layout's shared "art" stays the monsters'. */
+            part = Json_Member(Json_Member(style_node, "spell"), "art");
+            if (!part) part = Json_Member(style_node, "art");
+            if (!part) part = Json_Member(layout_part(style_node, source.layout, "spell"), "art");
+        } else part = layout_part(style_node, source.layout, "art");
         if (full_bleed) {
             if (part) rect(part, &p.x, &p.y, &p.w, &p.h, 0x13, 0x32, 0x66, 0x60);
         }
