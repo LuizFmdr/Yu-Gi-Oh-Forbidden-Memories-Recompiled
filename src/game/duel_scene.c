@@ -1,6 +1,14 @@
 #include "../types.h"
 #include "scratchpad.h"
 
+#ifdef MEMORIES_PC
+/* The damage in gDuel_awBattleDamage, whole: a mod's "limits" let it pass
+   32767, and the halfword keeps only its low 16 bits. The side says the
+   sign: the attacker's (0) is never above zero, the defender's (1) never
+   below. */
+#define BATTLE_DAMAGE(side) ((side) == 0 ? -(s32)(u16)-gDuel_awBattleDamage[0] : (s32)(u16)gDuel_awBattleDamage[1])
+#endif
+
 /* The duel field's per-card draw paths, in address order:
    Duel_DrawProjectedFieldCardFrame projects a card's ground position and
    draws its card frame at that screen point, and Duel_RenderFieldCard3D
@@ -162,6 +170,7 @@
 #include "ordering_tables.h"
 #ifdef MEMORIES_PC
 #include "pc/mods/mods.h"
+#include "pc/guest/mips.h"
 #endif
 #include "../port_ptr.h"
 #ifdef MEMORIES_PC
@@ -455,7 +464,7 @@ s32 gDuel_dwViewTweenOrbitAngleStep;
 u8 gDuel_bCardMoveSlot;
 s16 gDuel_wAiHandStackPending;
 s16 gDuel_RitualResultCardId;
-s16 gDuel_awBattleDamage[2];
+STAT16 gDuel_awBattleDamage[2];
 s16 gDuel_sCardEffectIndex;
 s16 gDuel_wMonsterRemovalCriterion;
 s16 gDuel_wMonsterRemovalZone;
@@ -7831,9 +7840,23 @@ void DuelScene_UpdateBattle(void)
 #else
                 req->y = side->xy.h.y + 0x62;
 #endif
+#ifdef MEMORIES_PC
+                /* The damage, whole: past 32767 the halfword keeps only its
+                   low 16 bits, and the side says the sign (the attacker's
+                   (0) is never above zero, the defender's (1) never below). */
+                result = BATTLE_DAMAGE(gDuel_bPresentationCursor);
+#else
                 result = gDuel_awBattleDamage[gDuel_bPresentationCursor];
+#endif
                 gDuelEffect_pTrackedRequest = req;
+#ifdef MEMORIES_PC
+                /* The effect draws the number from a signed halfword: past
+                   32767 it gets the sign it needs (the colour) and the
+                   interpreter the rest (Memories_MipsWideDamage). */
+                req->number = Memories_MipsWideDamage(result);
+#else
                 req->number = result;
+#endif
                 result = (result < 0 ? -result : result) / 1000;
                 if (result >= 3) {
                     result = 2;
@@ -7896,7 +7919,11 @@ void DuelScene_UpdateBattle(void)
                 req->phase = 2;
             }
             SD_SEPlayFull(req->phase + 0x10);
+#ifdef MEMORIES_PC
+            req->number = Memories_MipsWideDamage(result);
+#else
             req->number = result;
+#endif
             req->phase = req->phase + 3;
             return;
         }

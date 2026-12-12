@@ -128,7 +128,13 @@ s32 DuelEffect_PowS16(s16 base, u16 exponent)
     for (i = 0; i < exponent; i++) {
         result *= base;
     }
+#ifdef MEMORIES_PC
+    /* The number routines count up to five digits for a mod's "limits"
+       (effect_drawing.c), where 10000 and 100000 do not fit a halfword. */
+    return result;
+#else
     return (s16)result;
+#endif
 }
 
 void DuelEffect_PackTexturePageClut(u16 *output, GsIMAGE *image, s32 mode)

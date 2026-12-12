@@ -50,11 +50,21 @@ void DuelEffect_RunAttackSlash(void *buffer, s32 phase, s16 number)
     DuelEffect2Work *work;
     s32 i;
     s32 frame_step;
+#ifdef MEMORIES_PC
+    /* The damage whole (up to 65535, a mod's "limits"): the halfword's sign
+       is kept for the colour, and the magnitude drawn is its own. */
+    s32 value;
+#else
     s16 value;
+#endif
 
     memset(&rotation, 0, sizeof(rotation));
     memset(&position, 0, sizeof(position));
+#ifdef MEMORIES_PC
+    value = (s32)(short)number;
+#else
     value = number;
+#endif
     packet = &polygon;
     scale = gDuelEffect_AttackSlashInitialScale;
     work = buffer;

@@ -1870,8 +1870,12 @@ void DuelScene_UpdateTurnSwitch(void);
  *
  * The listing shows three sh and no load at all: the read is indexed, so it
  * comes out as one addiu forming the base off $gp. That is the array form,
- * and the private declaration's s16 [2] is kept verbatim. */
-extern s16 gDuel_awBattleDamage[2];
+ * and the private declaration's s16 [2] is kept verbatim.
+ *
+ * On the PC it is STAT16 (types.h): a mod's "limits" may take the damage
+ * past 32767, and the halfword keeps only its low 16 bits, so the side that
+ * lost gives the sign back. */
+extern STAT16 gDuel_awBattleDamage[2];
 
 /* How that exchange went for each side, as a small signed marker rather than a
  * count: the same step writes 0, 1 and -1 into the two entries. Case 8 takes

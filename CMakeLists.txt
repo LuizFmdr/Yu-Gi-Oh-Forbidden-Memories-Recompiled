@@ -823,6 +823,22 @@ if(BUILD_TESTING)
         target_compile_options(memories_tables_test PRIVATE -Wall -Wextra -Wpedantic -Werror ${MEMORIES_GAME_HEADER_WARNINGS})
     endif()
     add_test(NAME pc_tables COMMAND memories_tables_test)
+    # The duel-effect bank's number routines as the damage effect draws it
+    # (effect_drawing.c): every digit of a damage past 32767.
+    add_executable(memories_damage_digits_test tests/pc/damage_digits_test.c)
+    target_include_directories(memories_damage_digits_test PRIVATE src)
+    target_compile_definitions(memories_damage_digits_test PRIVATE MEMORIES_PC)
+    if(NOT MSVC)
+        target_compile_options(memories_damage_digits_test PRIVATE -w ${MEMORIES_GAME_HEADER_WARNINGS})
+    endif()
+    # The drawing routines it is cut from call the rest of the bank's renderer,
+    # which this test does not run: only the two number routines it calls stay.
+    if(WIN32)
+        target_link_options(memories_damage_digits_test PRIVATE -Wl,-Xlink=-force:unresolved -Wl,--allow-multiple-definition)
+    else()
+        target_link_options(memories_damage_digits_test PRIVATE -Wl,--unresolved-symbols=ignore-all -Wl,--allow-multiple-definition)
+    endif()
+    add_test(NAME pc_damage_digits COMMAND memories_damage_digits_test)
     add_executable(memories_fields_test tests/pc/fields_test.c src/pc/mods/json.c)
     target_include_directories(memories_fields_test PRIVATE src)
     target_compile_definitions(memories_fields_test PRIVATE MEMORIES_PC)
