@@ -1880,6 +1880,11 @@ void AiScript_FindBestAttack(void) {
             }
             margin = attacker->attack - cards[j].attack;
             margin += Duel_CalcGuardianStarMatchup(attacker->guardian_star, cards[j].guardian_star);
+#ifdef MEMORIES_PC
+            /* The margin is kept in a halfword: with a mod's "limits" (ATK up
+               to 65535) and a guardian star it may pass it. */
+            if (margin > 0xFFFF) margin = 0xFFFF;
+#endif
             if (gAiScript_State.attack_best_stat < margin) {
                 gAiScript_State.attack_best_stat = margin;
                 gAiScript_State.attack_best_slot = i;

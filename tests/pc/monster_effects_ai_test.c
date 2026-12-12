@@ -55,8 +55,9 @@ int Cards_CardEffects(int id, const MonsterEffect **out) { (void)id; *out = 0; r
 int Cards_Type(int id) { return types[id]; }
 int Cards_Attribute(int id) { return attributes[id]; }
 int Cards_Valid(int id) { return id > 0 && id < 16; }
-int Tables_StatCap(int defense) { (void)defense; return 9999; }
-int Tables_StatCapEither(void) { return 9999; }
+static int stat_cap = 9999;
+int Tables_StatCap(int defense) { (void)defense; return stat_cap; }
+int Tables_StatCapEither(void) { return stat_cap; }
 s32 Duel_CalcGuardianStarMatchup(s32 attacker, s32 defender) { (void)attacker; (void)defender; return 0; }
 
 /* A battle tells the mods and plays a sound. */
@@ -303,6 +304,23 @@ int main(void)
     effect(STEER, combat(MONSTER_TARGET_BATTLE, 0, -600, -1));
     gDuel_aActiveCards[56].defense = 2000;
     assert(killer(56, 1) == 1);
+    /* FindKiller with a mod's "limits": a 65535 attacker still wins over a
+     * weak target, and the margin (65535 - 1) is compared whole, not as a
+     * wrapped halfword. The weakest winner is picked by its ATK. */
+    setup(); put(PLAYER, 0, GIANT, 1); put(CPU, 0, STEER, 1); put(CPU, 1, BABY, 1);
+    gMonsterEffects.ready = 1;
+    stat_cap = 65535;   /* a mod's "limits" */
+    gDuel_aActiveCards[1] = (AiActiveCard){STEER, 65535, 1, DUEL_CARD_FLAG_OCCUPIED, 0, 0, 0, 0};
+    gDuel_aActiveCards[2] = (AiActiveCard){BABY, 40000, 1, DUEL_CARD_FLAG_OCCUPIED, 0, 0, 0, 0};
+    gDuel_aActiveCards[56] = (AiActiveCard){GIANT, 30000, 30000, DUEL_CARD_FLAG_OCCUPIED, 0, 0, 0, 0};
+    assert(killer(56, 0) == 2);            /* the lower ATK that still wins */
+    assert(killer(56, 1) == 2);
+    gDuel_aActiveCards[56].attack = 50000;
+    assert(killer(56, 0) == 0);            /* 40000 does not beat it, and 65535 is the bar itself */
+    assert(killer(56, 1) == 2);            /* 40000 beats its 30000 DEF */
+    gDuel_aActiveCards[56].attack = 65535;
+    assert(killer(56, 0) == 0);            /* a tie does not win */
+    stat_cap = 9999;
     puts("monster effects: the CPU's view of combat boosts passed");
     return 0;
 }

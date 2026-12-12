@@ -13356,7 +13356,13 @@ void Ai_ExportSideSnapshot(AiActiveCard *out, s32 side) {
                 stats = MonsterEffects_AiStats(rec, stats);
 #endif
                 out->attack = stats;
+#ifdef MEMORIES_PC
+                /* DEF unsigned: past 32767 (a mod's "limits") it sets the
+                   packed word's sign bit. */
+                out->defense = (u32)stats >> 16;
+#else
                 out->defense = stats >> 16;
+#endif
                 out->flags = rec->status.f.flags;
                 out->card_type =
                     rec->object->resource_branch_index;
@@ -13389,7 +13395,13 @@ void Ai_ExportSideSnapshot(AiActiveCard *out, s32 side) {
                 out->card_id = rec->card_id;
                 stats = Duel_CalcCardStats(rec);
                 out->attack = stats;
+#ifdef MEMORIES_PC
+                /* DEF unsigned: past 32767 (a mod's "limits") it sets the
+                   packed word's sign bit. */
+                out->defense = (u32)stats >> 16;
+#else
                 out->defense = stats >> 16;
+#endif
                 out->flags = rec->status.f.flags;
                 out->card_type =
                     rec->object->resource_branch_index;
