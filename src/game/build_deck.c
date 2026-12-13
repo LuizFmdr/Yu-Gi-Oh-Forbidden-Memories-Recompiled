@@ -55,6 +55,12 @@ struct BuildDeckTransitionState *G32 gBuildDeck_pState;
 #include "sound.h"
 #include "display_object.h"
 #include "build_deck.h"
+#ifdef MEMORIES_TCG2005
+#include "pc/cards/tcg_duel.h"
+#define BUILD_DECK_COPY_LIMIT(id) TcgDuel_CopyLimit(id)
+#elif defined(MEMORIES_PC)
+#define BUILD_DECK_COPY_LIMIT(id) Tables_Value(TABLES_VALUE_DECK_COPIES, DECK_CARD_COPY_LIMIT)
+#endif
 #include "duel_card.h"
 #include "scratchpad.h"
 #include "card_constants.h"
@@ -634,7 +640,7 @@ void BuildDeck_DrawCardListPage(DisplayObject *obj, GsOT *ot)
                 /* At a mod's "deck_copies" (tables.h), else the three; a
                    variant counts with its card (cards.h). */
                 if (Cards_FamilyCopies(gBuildDeck_pState->deck_card_quantities, id) >=
-                        Tables_Value(TABLES_VALUE_DECK_COPIES, 3) ||
+                        BUILD_DECK_COPY_LIMIT(id) ||
                     ((u32)(id - 0x11) < 5 && n != 0)) {
 #else
                 if (n >= 3 || ((u32)(id - 0x11) < 5 && n != 0)) {
@@ -2145,7 +2151,7 @@ void BuildDeck_UpdateChestPaneInput(BuildDeckTransitionState *state)
             /* Three, or a mod's "deck_copies" (tables.h), of a card and its
                variants together (cards.h). */
             Cards_FamilyCopies(state->deck_card_quantities, r) <
-                Tables_Value(TABLES_VALUE_DECK_COPIES, DECK_CARD_COPY_LIMIT)) {
+                BUILD_DECK_COPY_LIMIT(r)) {
 #else
             state->deck_card_quantities[r] < DECK_CARD_COPY_LIMIT) {
 #endif

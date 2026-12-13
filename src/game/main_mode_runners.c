@@ -129,6 +129,9 @@ void Main_RunCampaign(void) {
 #include "../game/sound_effect.h"
 #include "../game/library.h"
 #include "duel_session_controls.h"
+#ifdef MEMORIES_TCG2005
+#include "pc/cards/tcg_duel.h"
+#endif
 
 u8 gMain_bActiveModeState;
 
@@ -183,8 +186,25 @@ void Main_RunDuel(void)
     case 1:
         if (!(value & MAIN_MODE_RUNNER_STEP_STARTED)) {
             gMain_bModeRunnerStep = value | MAIN_MODE_RUNNER_STEP_STARTED;
+#ifdef MEMORIES_TCG2005
+            TcgDuel_Reset();
+#endif
             Duel_InitScene();
         } else {
+#ifdef MEMORIES_TCG2005
+            int phase = gDuel_wSceneStateFlags & DUEL_SCENE_PHASE_MASK;
+            if (gDuel_bOpponentID >= 0 && gDuel_bSide0ControllerSelector[0] < 0 &&
+                phase >= 2 && phase < 12) {
+                if (TcgDuel_Update()) {
+                    TcgDuel_Reset();
+                    SD_BGMFadeOut();
+                    Fade_WaitOut();
+                    Main_ResetFrontendRuntime();
+                    gMain_bModeRunnerStep = 0;
+                    break;
+                }
+            } else
+#endif
             DuelScene_UpdateWithSideInput();
             if (gDuel_wOutcomeFlags & 0x2000)
                 gMain_bModeRunnerStep = 2;

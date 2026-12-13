@@ -424,9 +424,16 @@ static int copy_disc(FILE *from, Sint64 size, Sint64 image, const char *to, char
 /* DiscPicker's answer (DiscPicker.RECORD), in the internal files folder. */
 enum { PICK_NONE, PICK_CHOSEN, PICK_CANCELLED, PICK_FAILED, PICK_QUIT };
 
+/* The Android test runner calls main without an SDLActivity or JNI.
+ * None of the app's picker results can exist in that process. */
+static const char *picker_storage(void)
+{
+    return getenv("MEMORIES_RUNNER_LIBS") ? NULL : SDL_GetAndroidInternalStoragePath();
+}
+
 static int pick_record(char *path, size_t size)
 {
-    const char *internal = SDL_GetAndroidInternalStoragePath();
+    const char *internal = picker_storage();
     return internal && *internal && snprintf(path, size, "%s/disc-pick.txt", internal) < (int)size;
 }
 
@@ -783,7 +790,7 @@ int Platform_PickModZip(char *why, size_t why_size)
 
 static int opened_record(char *path, size_t size)
 {
-    const char *internal = SDL_GetAndroidInternalStoragePath();
+    const char *internal = picker_storage();
     return internal && *internal && snprintf(path, size, "%s/open-with.txt", internal) < (int)size;
 }
 
@@ -1286,7 +1293,7 @@ int Platform_ChosenSavesImport(char *path, size_t size, char *why, size_t why_si
 /* open-replay.txt (OpenWith.java): a .yfmreplay opened with the game, by its document's name. */
 static int opened_replay_record(char *path, size_t size)
 {
-    const char *internal = SDL_GetAndroidInternalStoragePath();
+    const char *internal = picker_storage();
     return internal && *internal && snprintf(path, size, "%s/open-replay.txt", internal) < (int)size;
 }
 
@@ -1335,7 +1342,7 @@ static int folder_asking;
 
 static int folder_record(char *path, size_t size)
 {
-    const char *internal = SDL_GetAndroidInternalStoragePath();
+    const char *internal = picker_storage();
     return internal && *internal && snprintf(path, size, "%s/mods-folder.txt", internal) < (int)size;
 }
 

@@ -14,9 +14,16 @@ Message words(std::initializer_list<uint32_t> values) {
 std::string slot(Zone zone) {
     std::string name;
     switch (zone.location) {
+        case LOCATION_DECK: return "Deck";
+        case LOCATION_REMOVED: name = "banished"; break;
         case LOCATION_HAND: name = "hand"; break;
         case LOCATION_MZONE: name = "monster"; break;
-        case LOCATION_SZONE: name = "spell/trap"; break;
+        case LOCATION_SZONE:
+            if (zone.sequence == 5) return "Field Spell";
+            name = "spell/trap";
+            break;
+        case LOCATION_EXTRA: name = "Fusion Deck"; break;
+        case LOCATION_GRAVE: name = "Graveyard"; break;
         default: throw std::runtime_error("Unsupported prompt location");
     }
     return name + " " + std::to_string(zone.sequence + 1);
@@ -40,17 +47,20 @@ class Decoder {
     Zone reference(Format format) {
         const auto code = in.word();
         Zone zone{in.byte(), in.byte(), format == Format::Short ? in.byte() : in.word()};
-        if (zone.player > 1 || !code ||
-            (zone.location != LOCATION_HAND && zone.location != LOCATION_MZONE &&
-             zone.location != LOCATION_SZONE))
-            throw std::runtime_error("Invalid v11 card reference");
-        const auto& side = board.players[zone.player];
-        if (zone.sequence >= (zone.location == LOCATION_HAND ? side.hand.size() : 5)
-            || board.card(zone).code != code)
-            throw std::runtime_error("Prompt disagrees with field query");
+        if (zone.player > 1 || !code) throw std::runtime_error("Invalid v11 card reference");
+        if (zone.location == LOCATION_DECK) {
+            if (zone.player != player || zone.sequence >= board.players[player].deckCount)
+                throw std::runtime_error("Unexpected deck search");
+            if (format == Format::WithPosition) in.word();
+            decision.searches.emplace_back(zone, code);
+            return zone;
+        }
+        const auto& card = board.card(zone);
+        if (card.code != code) throw std::runtime_error("Prompt disagrees with field query");
         if (format == Format::WithPosition) {
             auto pos = in.word();
-            if (zone.location != LOCATION_HAND && pos != board.card(zone).position)
+            if ((zone.location == LOCATION_MZONE || zone.location == LOCATION_SZONE) &&
+                pos != card.position)
                 throw std::runtime_error("Prompt disagrees with position");
         }
         // Never include the prompt's passcode in a choice, even for a target.
@@ -76,7 +86,7 @@ class Decoder {
             for (uint32_t i = 0; i < count; ++i) {
                 bool shortRef = action == Action::Attack || action == Action::Reposition;
                 auto zone = reference(shortRef ? Format::Short : Format::Standard);
-                if (zone.player != player || (action != Action::Activate &&
+                if (zone.player != player || (action != Action::Activate && action != Action::SpecialSummon &&
                     zone.location != (shortRef ? LOCATION_MZONE : LOCATION_HAND)))
                     throw std::runtime_error("Unexpected command source");
                 std::string label = battle ? "Activate" : labels[group];
@@ -116,7 +126,7 @@ class Decoder {
         if (in.byte() != 1) throw std::runtime_error("Unsupported placement count");
         // A clear bit means available. The low half belongs to the acting player.
         auto available = ~in.word();
-        if (available & ~0x1f1f1f1fu) throw std::runtime_error("Unsupported placement mask");
+        if (available & ~0x3f1f3f1fu) throw std::runtime_error("Unsupported placement mask");
         for (unsigned bit = 0; bit < 32; ++bit) {
             if (!(available & (1u << bit))) continue;
             uint8_t owner = bit < 16 ? player : 1 - player;
@@ -139,30 +149,83 @@ class Decoder {
     }
 
     void select(uint8_t type) {
-        // A full monster row uses SELECT_UNSELECT_CARD for the same one-tribute
-        // summon. Its reply omits the list encoding word used by SELECT_CARD.
-        bool toggle = type == MSG_SELECT_UNSELECT_CARD;
-        if (toggle && in.flag()) throw std::runtime_error("Unsupported finishable selection");
-        bool cancelable = in.flag();
-        if (in.word() != 1 || in.word() != 1)
-            throw std::runtime_error("Unsupported selection range (expected one card)");
-        auto count = in.word();
-        if (!count) throw std::runtime_error("Empty card selection");
+        const bool toggle = type == MSG_SELECT_UNSELECT_CARD;
+        const bool finishable = toggle && in.flag();
+        const bool cancelable = in.flag();
+        const auto min = in.word(), max = in.word(), count = in.word();
+        if (min > max || (!toggle && max > 2) || count > 256)
+            throw std::runtime_error("Unsupported card selection range");
+        const bool tribute = type == MSG_SELECT_TRIBUTE;
+        std::vector<Zone> zones;
+        std::vector<unsigned> values;
         for (uint32_t i = 0; i < count; ++i) {
-            auto zone = reference(type == MSG_SELECT_TRIBUTE ? Format::Standard : Format::WithPosition);
-            bool tribute = type != MSG_SELECT_CARD;
-            bool discard = !tribute && board.phase == PHASE_END;
-            uint8_t owner = tribute || discard ? player : 1 - player;
-            if (zone.player != owner || zone.location != (discard ? LOCATION_HAND : LOCATION_MZONE))
-                throw std::runtime_error("Unsupported card selection");
-            if (type == MSG_SELECT_TRIBUTE && !in.byte())
-                throw std::runtime_error("Invalid tribute value");
-            add(tribute ? Action::Tribute : discard ? Action::Discard : Action::Target,
-                tribute ? "Tribute" : discard ? "Discard" : "Target",
-                toggle ? words({1, i}) : words({0, 1, i}), zone);
+            zones.push_back(reference(tribute ? Format::Standard : Format::WithPosition));
+            values.push_back(tribute ? in.byte() : 1);
+            if (!values.back()) throw std::runtime_error("Invalid tribute value");
         }
-        if (toggle && in.word()) throw std::runtime_error("Unsupported deselection");
-        if (cancelable) add(Action::Cancel, "Cancel", words({UINT32_MAX}));
+        // Core uses the interactive toggle prompt both for Fusion Materials
+        // and when the monster row is full during a Tribute Summon.
+        bool fullRow = toggle && board.phase != PHASE_END && max <= 2;
+        for (const auto& c : board.players[player].monsters) fullRow &= c.position != 0;
+        for (uint32_t i = 0; i < count; ++i) {
+            auto zone = zones[i];
+            bool discard = !tribute && board.phase == PHASE_END && zone.location == LOCATION_HAND;
+            auto action = tribute || fullRow ? Action::Tribute : toggle ? Action::Material :
+                          discard ? Action::Discard : Action::Target;
+            std::string label = action == Action::Tribute ? "Tribute" : toggle ? "Material" :
+                                discard ? "Discard" : zone.location == LOCATION_EXTRA ? "Fusion Summon" : "Target";
+            if (toggle) {
+                add(action, label, words({1, i}), zone);
+                continue;
+            }
+            if (max && values[i] >= min) add(action, label, words({0, 1, i}), zone);
+            if (max >= 2) {
+                for (uint32_t j = i + 1; j < count; ++j)
+                    if (values[i] + values[j] >= min)
+                        add(action, label + " " + slot(zone) + " +", words({0, 2, i, j}), zones[j]);
+            }
+        }
+        if (toggle) {
+            auto selected = in.word();
+            for (uint32_t i = 0; i < selected; ++i) {
+                auto zone = reference(Format::WithPosition);
+                add(Action::Undo, "Deselect", words({1, count + i}), zone);
+            }
+        }
+        if (finishable) add(Action::Finish, "Finish", words({UINT32_MAX}));
+        else if (cancelable) add(Action::Cancel, "Cancel", words({UINT32_MAX}));
+    }
+
+    void options(bool number) {
+        auto count = in.byte();
+        for (uint32_t i = 0; i < count; ++i) {
+            auto value = in.read<uint64_t>();
+            auto label = number ? "Declare " + std::to_string(value)
+                                : "Option " + std::to_string(i + 1);
+            add(Action::Option, label, words({i}));
+        }
+    }
+
+    void declare(bool race) {
+        if (in.byte() != 1) throw std::runtime_error("Multiple declarations requested");
+        auto mask = race ? in.read<uint64_t>() : in.word();
+        constexpr const char* types[] = {"Warrior", "Spellcaster", "Fairy", "Fiend", "Zombie",
+            "Machine", "Aqua", "Pyro", "Rock", "Winged Beast", "Plant", "Insect", "Thunder",
+            "Dragon", "Beast", "Beast-Warrior", "Dinosaur", "Fish", "Sea Serpent", "Reptile"};
+        constexpr const char* attributes[] = {"Earth", "Water", "Fire", "Wind", "Light", "Dark"};
+        for (int i = 0; i < (race ? 20 : 6); ++i) {
+            if (!(mask & (1u << i))) continue;
+            add(Action::Option, std::string("Declare ") + (race ? types[i] : attributes[i]),
+                race ? words({1u << i, 0}) : words({1u << i}));
+        }
+    }
+
+    void confirm(bool effect) {
+        std::optional<Zone> source;
+        if (effect) source = reference(Format::WithPosition);
+        in.read<uint64_t>(); // Core description id
+        add(Action::Yes, effect ? "Use effect" : "Yes", words({1}), source);
+        add(Action::No, "No", words({0}));
     }
 
 public:
@@ -178,6 +241,12 @@ public:
             case MSG_SELECT_CHAIN: chain(); break;
             case MSG_SELECT_PLACE: place(); break;
             case MSG_SELECT_POSITION: position(); break;
+            case MSG_SELECT_OPTION: options(false); break;
+            case MSG_ANNOUNCE_NUMBER: options(true); break;
+            case MSG_ANNOUNCE_ATTRIB: declare(false); break;
+            case MSG_ANNOUNCE_RACE: declare(true); break;
+            case MSG_SELECT_YESNO: confirm(false); break;
+            case MSG_SELECT_EFFECTYN: confirm(true); break;
             case MSG_SELECT_CARD:
             case MSG_SELECT_TRIBUTE:
             case MSG_SELECT_UNSELECT_CARD: select(type); break;

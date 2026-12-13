@@ -63,3 +63,22 @@ android: android-core
 
 $(HOST)/import-test: test_import.c ../src/pc/mods/import.c ../src/pc/mods/json.c ../src/pc/platform/paths.c | $(HOST)
 	$(CC) -D_DARWIN_C_SOURCE -I../src -Wall -Wextra -Werror $^ -lz -o $@
+
+CAMPAIGN := $(BUILD)/campaign
+.PHONY: campaign-data campaign-test campaign
+
+campaign-data: cards
+	$(PYTHON) campaign.py
+
+$(HOST)/classic-test: $(ENGINE_SOURCES) $(DUEL_HEADERS) classic.h classic.cpp test_classic.cpp $(OBJS)
+	$(CXX) $(FLAGS) -Wall -Wextra -Werror $(ENGINE_SOURCES) classic.cpp test_classic.cpp $(OBJS) -o $@
+
+campaign-test: campaign-data $(HOST)/classic-test
+	$(PYTHON) -m unittest -v test_campaign
+	$(HOST)/classic-test $(CAMPAIGN)/mods/tcg2005 $(BUILD)/campaign-decks.tsv
+
+campaign: campaign-data android-core
+	cp $(ANDROID)/libocgcore.so $(CAMPAIGN)/
+	$(ANDROID_CXX) -O2 -shared -fPIC -fvisibility=hidden $(ENGINE_SOURCES) classic.cpp \
+		$(ANDROID_LIBS) -Wl,-soname,libtcgclassic.so -o $(CAMPAIGN)/libtcgclassic.so
+	cd .. && MEMORIES_TCG2005=1 $(PYTHON) tools/pc/build_game32.py --target android-arm64-v8a --build tmp/tcg2005/campaign

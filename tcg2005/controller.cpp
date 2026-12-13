@@ -9,9 +9,12 @@ using protocol::Reader;
 const CardView& BoardView::card(Zone zone) const {
     const auto& player = players.at(zone.player);
     switch (zone.location) {
+        case LOCATION_DECK: return player.search.at(zone.sequence);
+        case LOCATION_REMOVED: return player.banished.at(zone.sequence);
         case LOCATION_HAND: return player.hand.at(zone.sequence);
         case LOCATION_MZONE: return player.monsters.at(zone.sequence);
-        case LOCATION_SZONE: return player.spells.at(zone.sequence);
+        case LOCATION_EXTRA: return player.fusion.at(zone.sequence);
+        case LOCATION_SZONE: return zone.sequence == 5 ? player.fieldSpell : player.spells.at(zone.sequence);
         case LOCATION_GRAVE: return player.graveyard.at(zone.sequence);
         default: throw std::invalid_argument("Invalid card location");
     }
@@ -29,6 +32,12 @@ BoardView Controller::view(uint8_t viewer) const {
     result.viewer = viewer;
     if (viewer != board.actor) result.choices.clear();
     auto& opponent = result.players[1 - viewer];
+    opponent.fusion.clear();
+    opponent.search.clear();
+    for (auto& c : opponent.banished)
+        if (c.position & POS_FACEDOWN) c = CardView{0, c.position};
+    if (opponent.fieldSpell.position & POS_FACEDOWN)
+        opponent.fieldSpell = CardView{0, opponent.fieldSpell.position};
     std::fill(opponent.hand.begin(), opponent.hand.end(), CardView{});
     for (auto* row : {&opponent.monsters, &opponent.spells})
         for (auto& card : *row)
@@ -51,7 +60,7 @@ bool Controller::submit(uint8_t player, ChoiceId id) {
 }
 
 namespace {
-CardView readCard(const Message& bytes) {
+CardView readCard(const Message& bytes, bool removed = false) {
     Reader in(bytes);
     // v11 query results are length-prefixed (tag, value) pairs in flag order.
     auto field = [&](uint32_t tag) {
@@ -61,6 +70,7 @@ CardView readCard(const Message& bytes) {
     };
     CardView card;
     card.code = field(QUERY_CODE);
+    if (removed) card.position = field(QUERY_POSITION);
     card.type = field(QUERY_TYPE);
     card.level = field(QUERY_LEVEL);
     card.attack = static_cast<int32_t>(field(QUERY_ATTACK));
@@ -85,7 +95,9 @@ void Controller::readField() {
         // Core can report a negative total after lethal damage.
         side.lp = std::max<int32_t>(0, in.read<int32_t>());
         // Core always serializes seven monster and eight spell slots. The
-        // starters use only the first five of each row.
+        // Field Spell is the sixth Spell/Trap slot under these rules.
+        side.fieldSpell = {};
+        side.search.clear();
         auto row = [&](auto& slots, uint8_t location, unsigned capacity) {
             slots = {};
             for (unsigned i = 0; i < capacity; ++i) {
@@ -95,10 +107,12 @@ void Controller::readField() {
                 if (location == LOCATION_SZONE ? (pos != POS_FACEUP && pos != POS_FACEDOWN)
                                                : (!pos || pos > 8 || (pos & (pos - 1))))
                     throw std::runtime_error("Invalid v11 field position");
-                if (in.word() || i >= slots.size())
+                const bool field = location == LOCATION_SZONE && i == 5;
+                if (in.word() || (!field && i >= slots.size()))
                     throw std::runtime_error("Unsupported field slot or overlay");
-                slots[i] = readCard(duel.queryCard(p, location, i));
-                slots[i].position = pos;
+                auto& card = field ? side.fieldSpell : slots[i];
+                card = readCard(duel.queryCard(p, location, i));
+                card.position = pos;
             }
         };
         row(side.monsters, LOCATION_MZONE, 7);
@@ -109,12 +123,14 @@ void Controller::readField() {
             if (count != duel.count(p, location)) throw std::runtime_error("Invalid pile count");
             cards.clear();
             for (uint32_t i = 0; i < count; ++i)
-                cards.push_back(readCard(duel.queryCard(p, location, i)));
+                cards.push_back(readCard(duel.queryCard(p, location, i), location == LOCATION_REMOVED));
         };
         pile(side.hand, LOCATION_HAND);
         pile(side.graveyard, LOCATION_GRAVE);
-        side.banishedCount = in.word();
-        side.fusionCount = in.word();
+        pile(side.banished, LOCATION_REMOVED);
+        side.banishedCount = side.banished.size();
+        pile(side.fusion, LOCATION_EXTRA);
+        side.fusionCount = side.fusion.size();
         in.word(); // face-up extra count
     }
     for (auto links = in.word(); links; --links) {
@@ -159,6 +175,11 @@ void Controller::advance() {
         if (step.finished || step.messages.empty())
             throw std::runtime_error("Core stopped without a result or prompt");
         auto decision = protocol::decode(step.messages.back(), board);
+        for (const auto& [zone, code] : decision.searches) {
+            auto card = readCard(duel.queryCard(zone.player, LOCATION_DECK, zone.sequence));
+            if (card.code != code) throw std::runtime_error("Search disagrees with deck query");
+            board.players[zone.player].search.emplace(zone.sequence, card);
+        }
         if (decision.emptyChain) {
             duel.answer(decision.responses.front());
             continue;

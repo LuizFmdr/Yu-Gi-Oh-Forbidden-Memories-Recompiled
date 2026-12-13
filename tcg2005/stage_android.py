@@ -7,9 +7,7 @@ import zipfile
 from catalog import BUILD, runtime_scripts
 
 
-def stage():
-    assets = BUILD / "live" / "assets"
-    assets.mkdir(parents=True, exist_ok=True)
+def notices():
     # Keep the authors' notices with the local build. The data source has
     # separate distribution questions documented in docs/android.md.
     core = BUILD / "core"
@@ -22,7 +20,13 @@ def stage():
         credit[credit.index("## Copyright notice and license"):],
         (core / "COPYING").read_text(encoding="utf-8"),
     ]
-    (assets / "notices.txt").write_text("\n\n".join(notices), encoding="utf-8")
+    return "\n\n".join(notices)
+
+
+def stage():
+    assets = BUILD / "live" / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    (assets / "notices.txt").write_text(notices(), encoding="utf-8")
     with (BUILD / "catalog.csv").open(encoding="utf-8", newline="") as source:
         names = {int(row["passcode"]): row["name"] for row in csv.DictReader(source)}
     archive = assets / "duel.zip"

@@ -37,6 +37,7 @@ struct Decision {
     std::vector<Choice> choices;
     std::vector<Message> responses;
     bool emptyChain = false;
+    std::vector<std::pair<Zone, uint32_t>> searches;
 };
 
 Decision decode(const Message& prompt, const BoardView& board);

@@ -145,8 +145,9 @@ Message Duel::queryField() const {
 }
 
 Message Duel::queryCard(uint8_t player, uint32_t location, uint32_t sequence) const {
-    constexpr auto flags = QUERY_CODE | QUERY_TYPE | QUERY_LEVEL | QUERY_ATTACK | QUERY_DEFENSE;
-    OCG_QueryInfo info{flags, player, location, sequence, 0};
+    auto flags = QUERY_CODE | QUERY_TYPE | QUERY_LEVEL | QUERY_ATTACK | QUERY_DEFENSE;
+    if (location == LOCATION_REMOVED) flags |= QUERY_POSITION;
+    OCG_QueryInfo info{uint32_t(flags), player, location, sequence, 0};
     uint32_t size = 0;
     auto data = static_cast<const uint8_t*>(OCG_DuelQuery(handle, &size, &info));
     if (!data || !size) throw std::runtime_error("Missing card query");

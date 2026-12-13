@@ -1,11 +1,10 @@
 # Yu-Gi-Oh! Forbidden Memories Recompiled
 
-**TCG 2005 fork** · [Android Free Duel](tcg2005/docs/android.md) · [Plan and preview mod](tcg2005/README.md) · [Porting log](tcg2005/LEARNINGS.md)
+**TCG 2005 fork** · [Build the Android campaign](tcg2005/README.md) · [Porting log](tcg2005/LEARNINGS.md)
 
-This branch targets the December 31, 2005 TCG card pool. The standalone
-Android ARM64 app runs two starter decks with YGOPro Core and original
-touch controls. The separate 137-card preview uses classic rules and
-the player's disc. Both are optional.
+The Android campaign build plays TCG duels inside the classic story and
+Free Duel screens. Bring your own US disc image. This test build includes the December 2005
+card catalog. Full rules coverage is still in progress.
 
 **Yu-Gi-Oh! Forbidden Memories** (PS1, USA) rebuilt from its decompiled source as a
 native PC game for Windows and Linux, with a macOS ARM64 source build. Bring your own disc image; no game data is

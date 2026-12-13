@@ -1,5 +1,29 @@
 # Native porting log
 
+## 2026-12-12 · Classic Android campaign
+
+[Build and play the campaign](README.md) with the port and a US disc.
+The earlier touchscreen app is now a controller test harness.
+
+- The classic port owns the story, save, collection, pre-duel shuffle and 80 staged
+  card textures. The [adapter](../src/pc/cards/tcg_duel.c) starts a match after
+  the entrance, projects the filtered player view into classic card objects and
+  returns the result to the existing outro and rewards. Keep the camera on the
+  player's side so a CPU turn cannot expose the rival's hand.
+- Main Deck IDs and mod identities are different. Resolve the latter against
+  the current load order. The same catalog generates Build Deck limits and the
+  rules engine's validation table. The first six cards fit by using an unused
+  rival hand display slot. The Fusion Deck comes from chest ownership.
+- The [replay checks](test_campaign_android.py) start fresh and use ordinary game
+  inputs through both branches of Simon's duel. In this Core version a Life
+  Point victory has reason 1 and a deck-out has reason 2. Misreading that byte
+  changes the rank adjustment even if the winner and story scene look right.
+- A headless Android test process has no SDL Activity. Skip picker records in
+  that process. Keep the normal document picker for the installed app.
+- Card availability, historically accurate behavior and artwork are separate
+  work items. The editor successfully loaded the full library using the verified
+  US disc. Long names can be compressed on the original plates.
+
 ## 2026-12-12 · First live touchscreen duels
 
 [Android Free Duel](docs/android.md) now runs the same controller and CPU as the native tests. I kept the opt-in app separate from the classic launcher and the scripted demo. This lets us test the Android interaction and engine without reading any retail files. The build and test instructions cover both the live app and the UI fixture.
