@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application' version '9.0.1'
+}
+
+android {
+    namespace = 'dev.tcg2005.board'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'dev.tcg2005.board'
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = '0.1'
+    }
+    flavorDimensions += 'engine'
+    productFlavors {
+        fixture {
+            dimension = 'engine'
+            applicationIdSuffix = '.fixture'
+            manifestPlaceholders = [title: 'Free Duel · Fixture', entry: '.TableActivity']
+        }
+        live {
+            dimension = 'engine'
+            manifestPlaceholders = [title: 'TCG 2005 · Free Duel', entry: '.LiveActivity']
+        }
+    }
+    sourceSets {
+        live {
+            assets.srcDir '../../tmp/tcg2005/live/assets'
+            jniLibs.srcDir '../../tmp/tcg2005/live/jniLibs'
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
+}
+
+// The fixture stays usable without the NDK, Core or catalog downloads.
+def prepareDuel = tasks.register('prepareDuel', Exec) {
+    workingDir '..'
+    commandLine 'make', '-j4', 'live'
+}
+tasks.matching { it.name ==~ /preLive(Debug|Release)Build/ }.configureEach {
+    dependsOn prepareDuel
+}
+
+dependencies {
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
+}

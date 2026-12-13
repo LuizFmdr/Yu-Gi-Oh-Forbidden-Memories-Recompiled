@@ -32,12 +32,13 @@ class CatalogTest(unittest.TestCase):
             return {"id": code, "misc_info": [{"tcg_date": day}]}
 
         dates = catalog.snapshot([row(70095154, "2005-12-31"), row(10000000, "2006-01-01"),
+                                  row(73915053, "2003-03-30"),
                                   row(18144507, "2003-04-15"), row(18144506, "2004-01-01"),
                                   row(501000001, "2004-08-01"), row(81480461, "2002-06-26")], self.db)
         self.assertEqual(dates[70095154], catalog.CUTOFF)
         self.assertEqual(dates[18144506], date(2003, 4, 15))
         self.assertIn(81480460, dates)
-        self.assertFalse({10000000, 18144507, 501000001, 81480461} & dates.keys())
+        self.assertFalse({10000000, 18144507, 501000001, 81480461, 73915052, 73915053} & dates.keys())
 
     def test_snapshot(self):
         self.assertEqual(len(self.dates), 1843)
@@ -56,12 +57,41 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(self.mapping[76232340], 703)  # retail has no password
         self.assertIsNone(self.mapping[21844576])
 
+    def test_retail_report(self):
+        rows = (catalog.BUILD / "retail.tsv").read_text().splitlines()
+        report = dict(row.split("\t") for row in rows)
+        self.assertEqual(len(report), 722)
+        self.assertEqual(report["132"], "00032864")
+        self.assertEqual(report["703"], "76232340")
+        self.assertEqual(Counter(report.values())["unmatched"], 301)
+        self.assertNotIn("ambiguous", report.values())
+
+    def test_ambiguous_retail_rows(self):
+        def row(cid, name, password="N/A"):
+            return dict(id=str(cid), name=name, password=password)
+
+        cards = {1: {"name": "A"}, 2: {"name": "a"}, 3: {"name": "B"}, 4: {"name": "C"}}
+        retail = [row(1, "A"), row(2, "B", "00000003"), row(3, "B", "00000003"),
+                  row(4, "C", "99999999"), row(5, "c")]
+        report = catalog.retail_report(cards, retail)
+        self.assertEqual(report, {1: "ambiguous", 2: "ambiguous", 3: "ambiguous",
+                                  4: "unmatched", 5: "00000004"})
+        self.assertEqual(catalog.retail_mapping(cards, report), {1: None, 2: None, 3: None, 4: 5})
+        for bad in [row(5, "Duplicate"), row(6, "C", "4")]:
+            with self.assertRaises(ValueError):
+                catalog.retail_report(cards, [*retail, bad])
+
     def test_runtime_table(self):
         lines = (catalog.BUILD / "duel.tsv").read_text().splitlines()
-        self.assertEqual(len(lines), len(self.cards))
+        tokens = set()
         limits = Counter()
         for line in lines:
             code, limit, alias, sets, kind, atk, defense, level, race, attr = map(int, line.split())
+            if kind & catalog.TOKEN:
+                self.assertNotIn(code, self.cards)
+                self.assertEqual((limit, atk, defense, level, race, attr), (0, 0, 0, 1, 0x4000, 1))
+                tokens.add(code)
+                continue
             limits[limit] += 1
             self.assertEqual(self.cards[code]["type"], kind)
             if alias:
@@ -70,6 +100,21 @@ class CatalogTest(unittest.TestCase):
                 script = catalog.BUILD / "scripts" / "official" / f"c{code}.lua"
                 self.assertTrue(script.is_file(), script)
         self.assertEqual(limits, {0: 23, 1: 46, 2: 10, 3: 1764})
+        self.assertEqual(tokens, set(catalog.SHEEP_TOKENS))
+        self.assertEqual(len(lines), len(self.cards) + len(tokens))
+
+    def test_historical_script_selection(self):
+        scripts = catalog.BUILD / "scripts"
+        default = dict(catalog.runtime_scripts(scripts, historical=False))
+        historical = dict(catalog.runtime_scripts(scripts, historical=True))
+        self.assertEqual(default.keys(), historical.keys())
+        self.assertEqual({name: path for name, path in historical.items() if default[name] != path},
+                         {"official/c87910978.lua": scripts / "pre-errata/c511002995.lua"})
+        for name, source in historical.items():
+            self.assertTrue(source.is_file(), name)
+            self.assertTrue(name.endswith(".lua"))
+            if name.startswith("official/c"):
+                self.assertIn(int(Path(name).stem[1:]), self.dates)
 
     def test_android_zip_and_editor(self):
         archive = catalog.BUILD / f"{catalog.MOD}.zip"
