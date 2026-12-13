@@ -5,6 +5,7 @@
 #include "box_art.h"
 #include "fusion_helper.h"
 #include "game/duel_scene.h"
+#include "game/display_object_system.h"
 #include "game/ai_script.h"
 #include "game/input.h"
 #include "game/mem_card.h"
@@ -20,7 +21,7 @@
  * Keep the camera facing the player, including during an opponent's turn. */
 static TcgMatch *match;
 static TcgFrame frame;
-static int cursor, cpu_delay, visible, stopped;
+static int cpu_delay, visible, stopped;
 static unsigned revision;
 static struct { int id, limit; uint32_t code; } fusion_cards[TCG_FUSIONS];
 static int fusion_count;
@@ -30,7 +31,7 @@ void TcgDuel_Reset(void)
 {
     tcg_close(match);
     match = NULL;
-    cursor = cpu_delay = visible = stopped = inspecting = 0;
+    cpu_delay = visible = stopped = inspecting = 0;
 }
 
 /* The original quantity turns red and further additions are rejected
@@ -101,8 +102,21 @@ static void start(void)
     stopped = !match;
 }
 
-static void draw_hand(void)
+/* Use the original field selection sprite, including on Android when
+ * the host overlay is hidden. The hand otherwise covers the back row. */
+static void draw_selection(void)
 {
+    DuelSelectionRecord *marker = &gDuel_abSelectionSides[0].records[1];
+    if (marker->cursor_object) {
+        DisplayObject_ReleaseIfPresent(marker->cursor_object);
+        marker->cursor_object = NULL;
+    }
+    if (!inspecting && !stopped && frame.field_row >= 0) {
+        marker->row = frame.field_row;
+        marker->col = frame.field_col;
+        Duel_CreateFieldCursorObject(marker);
+    }
+
     /* Classic uses five hand records per seat. While the camera stays
      * on the player we can use the first unused rival record for card 6. */
     int count = frame.hand_size[0] - frame.hand_start;
@@ -114,7 +128,7 @@ static void draw_hand(void)
         DuelCardRecord *rec = &gDuel_aCardRecords[slot];
         DuelCard_DeactivateRecord(rec);
         if (i < HAND_SIZE) gDuelHand_aSlots[i].object = NULL;
-        if (inspecting || !card->present) continue;
+        if (inspecting || frame.placing || frame.field_row >= 0 || !card->present) continue;
         Duel_SetupCardRecord(slot, 0x100 | card->art);
         rec->attack = card->attack;
         rec->defense = card->defense;
@@ -154,8 +168,7 @@ static void project(void)
             Duel_ApplyCardObjectFlags(rec->object);
         }
     }
-    draw_hand();
-    cursor = 0;
+    draw_selection();
     cpu_delay = 25;
     if (frame.winner == 2) {
         /* No draw branch exists in the campaign script. Replay the duel. */
@@ -190,29 +203,37 @@ int TcgDuel_Update(void)
             inspection_index += repeat & (PAD_DIRECTION_RIGHT | PAD_DIRECTION_DOWN) ? 1 : -1;
         } else return 0;
         stopped = inspecting ? !tcg_inspect(match, inspection_index, &frame)
-                             : !tcg_show(match, cursor, -1, &frame);
-        if (!stopped) draw_hand();
+                             : !tcg_show(match, frame.cursor, -1, &frame);
+        draw_selection();
         ++revision;
         return 0;
     } else if (frame.cpu) {
         if (--cpu_delay > 0) return 0;
         stopped = !tcg_play(match, 0, &frame);
     } else if (press & PAD_BUTTON_CROSS) {
-        SD_SEPlayFull(SD_SE_COMMIT);
+        SD_SEPlayFull(frame.grouped ? SD_SE_DECIDE : SD_SE_COMMIT);
         stopped = !tcg_play(match, frame.choice, &frame);
+    } else if (frame.submenu && (press & PAD_BUTTON_CANCEL)) {
+        SD_SEPlayFull(SD_SE_CANCEL);
+        stopped = !tcg_back(match, &frame);
+        draw_selection();
+        ++revision;
+        return 0;
     } else if ((repeat & PAD_DIRECTION_MASK) || (press & (PAD_BUTTON_SQUARE | PAD_BUTTON_CANCEL))) {
-        int page = -1;
-        if (press & PAD_BUTTON_SQUARE) page = frame.hand_start / TCG_HAND_PAGE + 1;
-        else if (press & PAD_BUTTON_CANCEL) {
+        int page = -1, cursor = frame.cursor;
+        if (press & PAD_BUTTON_SQUARE) {
+            if (frame.submenu || frame.placing || frame.hand_size[0] <= TCG_HAND_PAGE) return 0;
+            page = frame.hand_start / TCG_HAND_PAGE + 1;
+        } else if (press & PAD_BUTTON_CANCEL) {
             if (frame.pass < 0) return 0;
             cursor = frame.pass;
-        }
-        else {
+        } else {
             int delta = repeat & (PAD_DIRECTION_RIGHT | PAD_DIRECTION_DOWN) ? 1 : -1;
             cursor = (cursor + delta + frame.choices) % frame.choices;
         }
+        SD_SEPlayFull(SD_SE_CURSOR);
         stopped = !tcg_show(match, cursor, page, &frame);
-        if (!stopped) draw_hand();
+        draw_selection();
         ++revision;
         return 0;
     } else return 0;
@@ -224,6 +245,19 @@ int TcgDuel_Update(void)
 unsigned TcgDuel_Signature(void)
 {
     return visible ? revision | 0x80000000u : 0;
+}
+
+static void draw_box(MenuCanvas *canvas, int x, int y, int w, int h, int border)
+{
+    if (BoxArt_Ready()) {
+        DiscArt_Draw(canvas, BoxArt_Part(0), x, y, w, border);
+        DiscArt_Draw(canvas, BoxArt_Part(1), x, y + border, w, h - 2 * border);
+        DiscArt_Draw(canvas, BoxArt_Part(2), x, y + h - border, w, border);
+    } else {
+        for (int row = 0; row < h; ++row)
+            for (int col = 0; col < w; ++col)
+                OverlayText_Blend(canvas, x + col, y + row, 0x161120, 225);
+    }
 }
 
 void TcgDuel_Draw(MenuCanvas *canvas, int *x, int *y, int *w, int *h)
@@ -239,21 +273,32 @@ void TcgDuel_Draw(MenuCanvas *canvas, int *x, int *y, int *w, int *h)
     *x = vx + (vw - *w) / 2;
     *y = vy + vh - *h;
     int border = vh / 32, pad = *w / 15;
-    if (BoxArt_Ready()) {
-        DiscArt_Draw(canvas, BoxArt_Part(0), *x, *y, *w, border);
-        DiscArt_Draw(canvas, BoxArt_Part(1), *x, *y + border, *w, *h - 2 * border);
-        DiscArt_Draw(canvas, BoxArt_Part(2), *x, *y + *h - border, *w, border);
-    } else {
-        for (int row = 0; row < *h; ++row)
-            for (int col = 0; col < *w; ++col)
-                OverlayText_Blend(canvas, *x + col, *y + row, 0x161120, 225);
-    }
+    draw_box(canvas, *x, *y, *w, *h, border);
     const char *lines[] = {frame.status, frame.action};
     for (int i = 0; i < 2; ++i) {
         int pixels = vh / (i ? 22 : 28);
         while (pixels > 10 && OverlayText_Width(lines[i], pixels) > *w - 2 * pad) --pixels;
         OverlayText_Draw(canvas, *x + pad, *y + *h * (i ? 2 : 1) / 3, *x + *w - pad,
                          lines[i], pixels, i ? 0xffffff : 0xffd877);
+    }
+    if (!inspecting && !stopped && frame.submenu) {
+        int count = frame.choices > 3 ? 3 : frame.choices;
+        int row_h = vh / 13, box_w = vw * 2 / 3;
+        int box_h = row_h * count + 2 * border;
+        int box_x = vx + (vw - box_w) / 2;
+        int box_y = vy + vh * 51 / 100 - box_h;
+        int margin = box_w / 14;
+        draw_box(canvas, box_x, box_y, box_w, box_h, border);
+        for (int i = 0; i < count; ++i) {
+            const char *option = frame.options[i];
+            int pixels = vh / 19;
+            while (pixels > 10 && OverlayText_Width(option, pixels) > box_w - 2 * margin) --pixels;
+            OverlayText_Draw(canvas, box_x + margin, box_y + border + row_h * (2 * i + 1) / 2,
+                             box_x + box_w - margin, option, pixels,
+                             option[0] == '>' ? 0xffd877 : 0xffffff);
+        }
+        *h += *y - box_y;
+        *y = box_y;
     }
 }
 #endif

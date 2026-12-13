@@ -28,7 +28,7 @@ def timeline(moves):
     return ",".join(events), frame + 600
 
 
-def replay(build, moves, winner):
+def replay(build, moves, winner=None):
     sequence, stop = timeline(moves)
     log = io.StringIO()
     with patch.dict(os.environ, MEMORIES_HEADLESS="1", MEMORIES_NO_AUDIO="1",
@@ -40,13 +40,21 @@ def replay(build, moves, winner):
         with redirect_stdout(log):
             result = device_run.run(build, [])
     trace = log.getvalue()
+    if result or "tcg2005 error" in trace or "2144 cards (1422 added by mods)" not in trace or "Hand 6/5" not in trace:
+        raise RuntimeError(f"Campaign failed to initialize or play\n{trace[-2500:]}")
+    if winner is None:
+        # Cancel once, select Defense, then move two columns before confirming.
+        # The classic field reserves records 0-4 for the hand and starts at 5.
+        if (trace.count("tcg2005: Choose action") != 2 or
+                "tcg2005: Choose a zone" not in trace or "duel field= 7:" not in trace):
+            raise RuntimeError(f"Missing card menu or wrong placement\n{trace[-2500:]}")
+        print("Card menu reopened after Circle and placed the monster in zone 3.")
+        return
     outcome = f"winner={winner}"
     scene = f"mode=c2 sub=02 scene={96 + winner} "
     after = trace.partition(outcome)[2]
     reward = r"inventory chest=0 starchips=0" if winner else r"inventory chest=1 starchips=[1-9]\d*"
-    if (result or "tcg2005 error" in trace or "2144 cards (1422 added by mods)" not in trace or
-            "Hand 6/5" not in trace or
-            "duel phase=800c" not in after or scene not in after or not re.search(reward, after)):
+    if "duel phase=800c" not in after or scene not in after or not re.search(reward, after):
         raise RuntimeError(f"Campaign replay failed for {outcome}\n{trace[-2500:]}")
     print(next(line for line in trace.splitlines() if outcome in line))
     print(scene, re.search(reward, after).group())
@@ -65,9 +73,10 @@ def main(serial):
     device_run.REMOTE = remote
     try:
         device_run.setup(build, wrappers=False)
+        replay(build, "xro xrxrrx")
         # Inspect, summon, set a Trap and attack. Then take a fresh game
         # through the defeat branch by passing and discarding down to six.
-        replay(build, "trtxxxxox " + "xxolxxxxxxxxox " * 8, 0)
+        replay(build, "trtxxxxxox " + "xxxolxxxxxxxxox " * 8, 0)
         replay(build, "trt" + "ox " * 16, 1)
     finally:
         device_run.call("shell", f"rm -rf {remote}")

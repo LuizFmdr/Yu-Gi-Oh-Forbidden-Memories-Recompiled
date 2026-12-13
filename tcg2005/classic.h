@@ -22,7 +22,9 @@ typedef struct {
     int turn, turn_player, cpu, winner, reason;
     int lp[2], deck[2], hand_size[2], grave[2];
     TcgCard field[2][10], hand[TCG_HAND_PAGE];
-    int hand_start, highlight, choices, pass;
+    int hand_start, highlight, choices, cursor, pass;
+    int grouped, submenu, placing, field_row, field_col;
+    char options[3][64]; /* up to three visible choices for the selected card */
     int sets[2], spells[2], traps[2], fusions[2];
     uint64_t choice;
     char status[128], action[192];
@@ -34,6 +36,7 @@ typedef struct {
 TCG_API TcgMatch *tcg_start(const char *folder, const int keys[80], uint64_t seed,
                             const TcgCollection *collection, TcgFrame *frame);
 TCG_API int tcg_show(TcgMatch *match, int cursor, int page, TcgFrame *frame);
+TCG_API int tcg_back(TcgMatch *match, TcgFrame *frame);
 TCG_API int tcg_inspect(TcgMatch *match, int index, TcgFrame *frame);
 TCG_API int tcg_play(TcgMatch *match, uint64_t id, TcgFrame *frame);
 TCG_API void tcg_close(TcgMatch *match);

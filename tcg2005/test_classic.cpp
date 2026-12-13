@@ -28,6 +28,21 @@ void action(TcgMatch* game, TcgFrame& frame, const char* move, const char* card 
     throw std::runtime_error(std::string("Expected ") + move + " " + card + " got " + frame.action);
 }
 
+void chooseCard(TcgMatch* game, TcgFrame& frame, const char* name, const char* move) {
+    action(game, frame, "Choose action", name);
+    check(frame.submenu && frame.highlight >= 0, "Lost the selected hand card");
+    for (int i = 0; i < frame.choices; ++i) {
+        check(tcg_show(game, i, -1, &frame), frame.action);
+        for (const auto& line : frame.options) {
+            if (line[0] == '>' && std::strstr(line, move)) {
+                check(tcg_play(game, frame.choice, &frame), frame.action);
+                return;
+            }
+        }
+    }
+    throw std::runtime_error(std::string("Missing action: ") + move);
+}
+
 void opening(const char* root, Keys keys) {
     const auto poly = std::find(keys.begin(), keys.begin() + 40, -24094653);
     check(poly != keys.begin() + 40, "Starter lacks Polymerization");
@@ -42,11 +57,21 @@ void opening(const char* root, Keys keys) {
     auto old = frame.choice;
     check(tcg_inspect(game, 5, &frame) && std::strstr(frame.status, "Polymerization") &&
           std::strstr(frame.action, "Fusion Summon") && frame.choice == old, "Inspect changed pending move");
-    action(game, frame, "Normal Summon", "Avian");
+    action(game, frame, "Choose action", "Avian");
+    check(frame.submenu && frame.choices == 2 && frame.hand_size[0] == 6 &&
+          std::strstr(frame.options[0], ">  Attack") && std::strstr(frame.options[1], "Defense"),
+          "Position menu must precede placing a monster");
+    check(tcg_show(game, 1, -1, &frame) && tcg_back(game, &frame) &&
+          frame.highlight == 0 && frame.grouped && frame.hand_size[0] == 6 && frame.choice == old,
+          "Back should recover the same decision without spending a summon");
+    chooseCard(game, frame, "Avian", "Attack");
+    check(frame.placing && frame.field_row == 2 && frame.field_col == 0, "Missing monster cursor");
     check(!tcg_play(game, old, &frame), "Accepted a stale choice");
     action(game, frame, "Place", "monster 1");
-    check(frame.field[0][0].code == 21844576, "Missing monster");
-    action(game, frame, "Activate", "Polymerization");
+    check(frame.field[0][0].code == 21844576 && !frame.field[0][0].face_down &&
+          !frame.field[0][0].defense_position, "Expected face-up Attack");
+    chooseCard(game, frame, "Polymerization", "Activate");
+    check(frame.placing && frame.field_row == 3, "Missing Spell/Trap cursor");
     action(game, frame, "Place", "spell/trap");
     action(game, frame, "Fusion Summon", "Flame Wingman");
     action(game, frame, "Material", "Avian");
@@ -58,6 +83,31 @@ void opening(const char* root, Keys keys) {
     action(game, frame, "End turn");
     check(frame.cpu && frame.turn == 2, "CPU turn");
     check(tcg_play(game, 0, &frame), frame.action);
+    match.reset(tcg_start(root, keys.data(), 22, nullptr, &frame));
+    check(match != nullptr, frame.action);
+    chooseCard(match.get(), frame, "Avian", "Defense");
+    check(frame.placing && frame.choices == 5, "Set must offer empty zones");
+    check(tcg_show(match.get(), 3, -1, &frame) && frame.field_row == 2 && frame.field_col == 3,
+          "D-pad did not move the placement cursor");
+    check(tcg_play(match.get(), frame.choice, &frame), frame.action);
+    const auto& set = frame.field[0][3];
+    check(set.code == 21844576 && set.face_down && set.defense_position &&
+          frame.hand_size[0] == 5 && frame.sets[0] == 1 && !frame.placing, "Expected face-down Defense");
+    std::cout << "Card menu, cancel, attack, defense and zone selection passed.\n";
+    // Identical cards in adjacent slots must still be two selectable cards.
+    auto duplicates = keys;
+    auto second = std::find(duplicates.begin() + 6, duplicates.begin() + 40, -21844576);
+    check(second != duplicates.begin() + 40, "Need a second Avian in the starter");
+    std::iter_swap(second, duplicates.begin() + 1);
+    match.reset(tcg_start(root, duplicates.data(), 22, nullptr, &frame));
+    check(match != nullptr, frame.action);
+    check(frame.highlight == 0 && frame.grouped, "Opening monster missing");
+    check(tcg_show(match.get(), frame.cursor + 1, -1, &frame) && frame.highlight == 1 &&
+          frame.hand[1].code == 21844576 && frame.grouped, "Duplicate hand cards collapsed");
+    check(tcg_play(match.get(), frame.choice, &frame) && frame.highlight == 1 && frame.submenu,
+          "Second copy lost its highlight");
+    check(tcg_inspect(match.get(), 0, &frame) && tcg_show(match.get(), frame.cursor, -1, &frame) &&
+          tcg_back(match.get(), &frame) && frame.highlight == 1, "Wrong card after inspection and back");
     TcgCollection chest{};
     chest.codes[chest.count++] = 1641882; // Fusionist
     match.reset(tcg_start(root, keys.data(), 22, &chest, &frame));

@@ -38,6 +38,10 @@ struct TcgMatch {
     std::unordered_map<uint32_t, std::string> names;
     std::unordered_map<uint32_t, int> art;
     std::unique_ptr<Controller> game;
+    // One row per playable hand card. Each entry indexes the current
+    // decision, so two copies of the same monster stay distinguishable.
+    std::vector<std::vector<size_t>> rows;
+    int expanded = -1;
     struct Stats { int sets = 0, spells = 0, traps = 0, fusions = 0; } stats[2];
     std::unordered_map<uint32_t, std::string> effects;
 
@@ -150,6 +154,48 @@ struct TcgMatch {
         std::snprintf(out.action, sizeof(out.action), "%s", item.text.c_str());
     }
 
+    static const char* actionName(const Choice& c) {
+        switch (c.action) {
+            case Action::Summon: return "Attack  (face-up summon)";
+            case Action::SetMonster: return "Defense  (face-down set)";
+            case Action::SpecialSummon: return "Special Summon";
+            case Action::SetSpellTrap: return "Set Spell/Trap";
+            case Action::Activate: return "Activate";
+            default: return c.label.c_str();
+        }
+    }
+
+    // Only group Main Phase commands. A response, discard, material
+    // selection or target in the hand must keep its own engine decision.
+    int buildRows(const BoardView& v) {
+        rows.clear();
+        expanded = -1;
+        const bool main = std::any_of(v.choices.begin(), v.choices.end(), [](const Choice& c) {
+            return c.action == Action::EndTurn || c.action == Action::BattlePhase;
+        }) && (v.phase == PHASE_MAIN1 || v.phase == PHASE_MAIN2);
+        std::vector<std::vector<size_t>> hand(v.players[0].hand.size());
+        for (size_t i = 0; i < v.choices.size(); ++i) {
+            auto z = v.choices[i].zone;
+            if (main && z && !z->player && z->location == LOCATION_HAND)
+                hand.at(z->sequence).push_back(i);
+            else rows.push_back({i});
+        }
+        // Keep the left/right order of the actual hand. Start on the first
+        // command Core offered (normally a summon) even if spells precede it.
+        auto first = rows.begin();
+        for (auto& row : hand)
+            if (!row.empty()) first = rows.insert(first, std::move(row)) + 1;
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].front() == 0) return int(i);
+        return 0;
+    }
+
+    void refresh(TcgFrame& out) {
+        auto view = game->view(0);
+        int cursor = buildRows(view);
+        show(view, cursor, -1, out);
+    }
+
     bool submit(uint64_t id) {
         auto view = game->view(0);
         if (!id && view.actor == 1) {
@@ -174,8 +220,7 @@ struct TcgMatch {
         return false;
     }
 
-    void show(int cursor, int page, TcgFrame& out) const {
-        auto v = game->view(0);
+    void show(const BoardView& v, int cursor, int page, TcgFrame& out) const {
         out = {};
         out.turn = v.turn;
         out.turn_player = v.turnPlayer;
@@ -183,8 +228,15 @@ struct TcgMatch {
         out.reason = v.result ? v.result->reason : 0;
         out.cpu = v.actor == 1;
         out.highlight = out.pass = -1;
-        for (size_t i = 0; i < v.choices.size(); ++i) {
-            auto a = v.choices[i].action;
+        out.field_row = out.field_col = -1;
+        out.cursor = cursor;
+        out.submenu = expanded >= 0;
+        out.choices = out.submenu ? rows.at(expanded).size() : rows.size();
+        auto pickAt = [&](int i) -> const Choice& {
+            return v.choices.at(out.submenu ? rows.at(expanded).at(i) : rows.at(i).front());
+        };
+        for (int i = 0; i < out.choices; ++i) {
+            auto a = pickAt(i).action;
             if (a == Action::Cancel || a == Action::Pass || a == Action::EndTurn ||
                 a == Action::No) out.pass = i;
         }
@@ -203,20 +255,44 @@ struct TcgMatch {
                 out.field[i][5+j] = card(p.spells[j]);
             }
         }
-        out.choices = v.choices.size();
         std::string label = out.cpu ? "Opponent is thinking..." : "";
         if (out.choices) {
-            const auto& pick = v.choices.at(cursor);
+            const auto& pick = pickAt(cursor);
+            out.grouped = !out.submenu && rows.at(cursor).size() > 1;
+            out.placing = pick.action == Action::Place;
             out.choice = pick.id;
-            label = std::to_string(cursor + 1) + "/" + std::to_string(out.choices) + "   " + pick.label;
+            label = std::to_string(cursor + 1) + "/" + std::to_string(out.choices) + "   ";
+            if (out.submenu) {
+                int start = std::max(0, std::min(cursor - 1, out.choices - 3));
+                for (int i = start; i < std::min(start + 3, out.choices); ++i)
+                    std::snprintf(out.options[i-start], sizeof(out.options[0]), "%s%s",
+                                  cursor == i ? ">  " : "    ", actionName(pickAt(i)));
+                label = actionName(pick);
+            } else if (out.grouped) {
+                label = "Choose action";
+            } else if (pick.action == Action::SetMonster || pick.action == Action::Summon) {
+                label += actionName(pick);
+            } else {
+                label += pick.label;
+            }
             if (pick.zone) {
                 auto z = *pick.zone;
                 if (z.location == LOCATION_HAND && !z.player) {
                     out.highlight = z.sequence;
                     if (page < 0) page = out.highlight / TCG_HAND_PAGE;
                 }
+                if (z.sequence < 5 && (z.location == LOCATION_MZONE || z.location == LOCATION_SZONE)) {
+                    // The game camera stays at seat zero. The rival's columns
+                    // run in the opposite direction from its point of view.
+                    out.field_col = z.player ? 4 - z.sequence : z.sequence;
+                    out.field_row = z.player ? (z.location == LOCATION_MZONE ? 1 : 0)
+                                             : (z.location == LOCATION_MZONE ? 2 : 3);
+                }
                 const auto& c = v.card(z);
-                if (c.code) label += "   " + describe(c);
+                if (c.code) {
+                    if (out.submenu) label = describe(c);
+                    else label += "   " + describe(c);
+                }
             }
         }
         int pages = std::max(1, (out.hand_size[0] + TCG_HAND_PAGE - 1) / TCG_HAND_PAGE);
@@ -227,6 +303,10 @@ struct TcgMatch {
                       out.turn, out.turn_player ? "Rival" : "You", phase(v.phase),
                       out.hand_size[0], out.hand_size[1], out.grave[0], out.grave[1],
                       out.cpu ? "" : "X OK   Triangle View");
+        if (out.submenu)
+            std::snprintf(out.status, sizeof(out.status), "Choose action    D-pad  Move    X  Confirm    O  Back");
+        else if (out.placing)
+            std::snprintf(out.status, sizeof(out.status), "Choose a zone    Left / Right  Move    X  Place");
         std::snprintf(out.action, sizeof(out.action), "%s", label.c_str());
     }
 };
@@ -235,7 +315,7 @@ TcgMatch* tcg_start(const char* folder, const int keys[80], uint64_t seed,
                     const TcgCollection* collection, TcgFrame* frame) {
     try {
         auto match = std::make_unique<TcgMatch>(folder, keys, seed, collection);
-        match->show(0, -1, *frame);
+        match->refresh(*frame);
         return match.release();
     } catch (const std::exception& e) {
         fail(*frame, e);
@@ -245,9 +325,16 @@ TcgMatch* tcg_start(const char* folder, const int keys[80], uint64_t seed,
 
 int tcg_show(TcgMatch* match, int cursor, int page, TcgFrame* frame) {
     try {
-        match->show(cursor, page, *frame);
+        match->show(match->game->view(0), cursor, page, *frame);
         return 1;
     } catch (const std::exception& e) { return fail(*frame, e); }
+}
+
+int tcg_back(TcgMatch* match, TcgFrame* frame) {
+    if (match->expanded < 0) return 0;
+    int parent = match->expanded;
+    match->expanded = -1;
+    return tcg_show(match, parent, -1, frame);
 }
 
 int tcg_inspect(TcgMatch* match, int index, TcgFrame* frame) {
@@ -259,8 +346,13 @@ int tcg_inspect(TcgMatch* match, int index, TcgFrame* frame) {
 
 int tcg_play(TcgMatch* match, uint64_t id, TcgFrame* frame) {
     try {
+        if (id != frame->choice) return 0;
+        if (frame->grouped) {
+            match->expanded = frame->cursor;
+            return tcg_show(match, 0, -1, frame);
+        }
         if (!match->submit(id)) return 0;
-        match->show(0, -1, *frame);
+        match->refresh(*frame);
         return 1;
     } catch (const std::exception& e) { return fail(*frame, e); }
 }

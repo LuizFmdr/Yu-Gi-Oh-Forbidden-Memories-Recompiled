@@ -15,10 +15,15 @@ December 2005 card pack enabled. An older deck can contain cards without a
 to Build Deck on confirmation if it cannot play that deck.
 
 - Use the classic controls through the story and deck screen. Circle leaves Build Deck.
-- Use the D-pad to browse legal decisions and Cross to confirm. Pick a zone,
-  position, target or material when prompted. You can respond during either turn.
-- Circle moves the cursor to Pass, No, Cancel or End turn when available.
-  Cross still confirms the selection.
+- In the Main Phase, move left or right to a playable card and press Cross.
+  When several plays are legal, the card's menu opens. Choose **Attack** for
+  a face-up Normal Summon or **Defense** to Set the monster face down. Special
+  Summon, Activate and Set Spell/Trap appear when the card allows them.
+- Use the D-pad to choose an action. Cross confirms it and Circle goes back
+  to the hand. For placement, the hand moves aside. Move the cursor to an
+  empty zone and press Cross to place the card.
+- Outside the card menu, Circle highlights Pass, No, Cancel or End turn when
+  available. Cross confirms. You can respond during either turn.
 - Triangle hides the hand and pauses play for inspection. Browse with the
   D-pad and return with Triangle. You can inspect your own hand and Fusion
   Deck, the field and both Graveyards. Hidden rival cards stay concealed.
