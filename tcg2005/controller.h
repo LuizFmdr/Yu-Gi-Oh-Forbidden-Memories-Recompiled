@@ -8,7 +8,7 @@ using ChoiceId = uint64_t;
 
 struct Zone {
     uint8_t player;
-    uint8_t location;  // LOCATION_HAND, LOCATION_MZONE, LOCATION_SZONE or LOCATION_GRAVE
+    uint8_t location;
     uint32_t sequence; // zero-based within this player's zone
 };
 
@@ -24,14 +24,17 @@ struct CardView {
 struct PlayerView {
     int32_t lp = 0;
     uint32_t deckCount = 0, fusionCount = 0, banishedCount = 0;
-    std::vector<CardView> hand, graveyard;
+    std::vector<CardView> hand, graveyard, fusion, banished;
+    // Only the cards offered for this decision, never the whole deck.
+    std::unordered_map<uint32_t, CardView> search;
+    CardView fieldSpell;
     std::array<CardView, 5> monsters{}, spells{};
 };
 
 enum class Action {
     Summon, SpecialSummon, Reposition, SetMonster, SetSpellTrap, Activate, Pass,
     BattlePhase, MainPhase2, EndTurn, ShuffleHand, Place, Position, Attack,
-    Target, Tribute, Discard, Cancel
+    Target, Tribute, Discard, Cancel, Material, Undo, Finish, Yes, No, Option
 };
 
 struct Choice {

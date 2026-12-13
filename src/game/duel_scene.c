@@ -11060,6 +11060,11 @@ DuelCardRecord *Duel_SetupCardRecord(s32 a, s32 b) {
     p = &gDuel_aCardRecords[idx];
     p->status.f.flags = DUEL_CARD_FLAG_OCCUPIED;
 
+#ifdef MEMORIES_TCG2005
+    if (b & 0x100) {
+        b &= 0xff; /* Absolute combined-deck texture after changing control. */
+    } else
+#endif
     if (a >= DUEL_CARD_SIDE_RECORD_COUNT && b < DECK_SIZE) {
         b += DECK_SIZE;
     }

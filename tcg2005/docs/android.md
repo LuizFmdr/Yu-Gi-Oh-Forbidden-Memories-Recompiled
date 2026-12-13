@@ -1,4 +1,7 @@
-# Android Free Duel
+# Standalone controller test app
+
+For the game with the classic campaign, use the [Android campaign build](../README.md).
+The following instructions are for testing the controller in isolation.
 
 **TCG 2005 · Free Duel** is a standalone Android ARM64 debug app for [#6](https://github.com/LuizFmdr/Yu-Gi-Oh-Forbidden-Memories-Recompiled/issues/6). It plays through YGOPro Core using two [40-card starter decks](../starter_decks.cpp), a landscape touchscreen and original vector symbols. It has no network permission and uses no retail media. The classic launcher, disc picker and save files stay separate.
 

@@ -1,40 +1,97 @@
-# TCG 2005 for Android
+# TCG 2005 in the classic Android campaign
 
-The target is single-player duels using the **December 31, 2005 TCG card pool** and the **October 1, 2005 Advanced Format list**. Classic saves and rules should remain available. This fork starts from [the original port](https://github.com/krystalgamer/Yu-Gi-Oh-Forbidden-Memories-Recompiled) at `7ed6244d1`.
+The ARM64 campaign build uses the existing Android port, disc picker, title,
+story, deck screen, 3D field, victory and defeat scenes, and collection.
+The TCG controller takes over after the duel entrance in campaign and CPU
+Free Duel. There is one launcher and no rules selector.
 
-**[Play Free Duel on Android ARM64](docs/android.md)** in a standalone local debug build. Choose a shuffled game against the CPU, practice a fixed opening, or watch a seeded match. The app uses two 40-card starters. The larger catalog is available to the engine tests. A deck editor and campaign are still pending.
+## Play
 
-Three other pieces can be tested independently.
+Open the game with a US Forbidden Memories disc image (SLUS-01411, raw BIN).
+The image supplies the original graphics, music and story. It stays outside
+the APK. Start a **new campaign in a separate save slot** and keep the bundled
+December 2005 card pack enabled. An older deck can contain cards without a
+2005 equivalent. The game checks the deck when a duel begins and returns
+to Build Deck on confirmation if it cannot play that deck.
 
-- **Card preview** adds 137 Normal Monsters to the existing password shop. The preview uses the original battle rules and placeholder visuals from the player's disc. It leaves opponent decks, drops and existing prices alone.
-- **Native duel test** uses YGOPro Core on macOS and Android ARM64. Two 40-card starter decks can play to a result under [computer control](docs/controller.md).
-- **[Rules and profile tests](docs/rules-and-saves.md)** exercise Tribute Summons, Fusions, tokens, a historical card effect and saving a collection separately from classic saves.
+- Use the classic controls through the story and deck screen. Circle leaves Build Deck.
+- In the Main Phase, move left or right to a playable card and press Cross.
+  When several plays are legal, the card's menu opens. Choose **Attack** for
+  a face-up Normal Summon or **Defense** to Set the monster face down. Special
+  Summon, Activate and Set Spell/Trap appear when the card allows them.
+- Use the D-pad to choose an action. Cross confirms it and Circle goes back
+  to the hand. For placement, the hand moves aside. Move the cursor to an
+  empty zone and press Cross to place the card.
+- Outside the card menu, Circle highlights Pass, No, Cancel or End turn when
+  available. Cross confirms. You can respond during either turn.
+- Triangle hides the hand and pauses play for inspection. Browse with the
+  D-pad and return with Triangle. You can inspect your own hand and Fusion
+  Deck, the field and both Graveyards. Hidden rival cards stay concealed.
+- The hand display shows up to six cards. Square turns the
+  page for larger hands. Selecting a hand action also shows its card.
 
-See [porting notes](LEARNINGS.md) for the data sources, licensing questions, test results and lessons for the Power of Chaos PC titles.
+Use campaign saves between duels. Mid-duel emulator-style save states
+cannot restore the native rules engine. Existing saves are not converted.
 
-## Try the preview
+## Build
 
-Use a separate test save. In the Android port, load your own US `SLUS-01411` disc image, open **Game → Mods → Import mod**, select `tcg2005-preview.zip`, enable **TCG 2005 - Normal Monster preview** and apply the changes. The game restarts. Use the Password screen to try these cards for one Star Chip each. That price is for testing.
-
-| Card | Password | ATK / DEF |
-| --- | --- | --- |
-| Elemental HERO Avian | `21844576` | 1000 / 1000 |
-| Elemental HERO Burstinatrix | `58932615` | 1200 / 800 |
-| Elemental HERO Clayman | `84327329` | 800 / 2000 |
-| Elemental HERO Sparkman | `20721928` | 1600 / 1400 |
-
-The generated catalog lists all preview passwords. Keep the mod enabled when loading its test save. The ZIP has been checked with the project's importer and editor fixtures. Testing the in-game shop with a retail disc is still pending.
-
-## Build and test
-
-Run from the checkout root. The tested host has Python 3.12, curl, GNU Make, a C++17 compiler and zlib. Fetching verifies pinned sources and uses only the ignored `tmp/tcg2005` directory. No game files are needed for the tests.
+Use Python 3.12, curl, GNU Make, a C++17 compiler, zlib and the
+[Android port toolchain](../notes/pc-build.md), including LLVM, JDK 17,
+Android SDK, Build Tools and NDK r29. Run at the checkout root.
 
 ```sh
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
 python3 tcg2005/fetch.py
-make -C tcg2005 -f test_rules.mk -j4 test rules profile
+make -C tcg2005 -j4 campaign
 ```
 
-For the ZIP and searchable CSV alone, use `make -C tcg2005 cards` after fetching. Outputs in `tmp/tcg2005/` include `catalog.csv`, `tcg2005-preview.zip`, and `duel.tsv` (the compact table consumed by the native test). The ZIP contains just one manifest. The original port's build stays independent.
+Install `tmp/tcg2005/campaign/memories-arm64-v8a.apk`. It uses the port's
+package `org.yfmredecomp.game`. Preserve existing data and use a matching
+signing key if updating an installed copy. The standalone controller test
+package `dev.tcg2005.board` is a separate development tool and is never
+included in this APK.
+
+## Scope of this build
+
+The target is **December 31, 2005** with the **October 1 Advanced list**.
+The catalog contains 1,843 records, of which 1,820 are eligible under the
+list. The controller uses YGOPro Core's GOAT preset and a historical Brain
+Control script. Loading an engine record does not establish that every
+effect, timing ruling or user prompt works in the campaign.
+
+- The campaign maps 421 original cards by identity and adds 1,422 cards.
+  Find the eight-digit passwords in `tmp/tcg2005/catalog.csv`. Each addition
+  costs 10 Star Chips at the Password screen. New cards reuse the disc's
+  artwork and models. The original library retains 301 cards without a
+  2005 match. Those cards and forbidden cards cannot enter Build Deck.
+- The starter and 38 opponent decks use a tested subset of monsters, Spells
+  and Traps. Duel Master K mirrors the player. Opponent decks and rank
+  drops are adapted for the new rules. Rank statistics only approximate
+  the original score. The story follows the original campaign.
+- The classic deck screen holds 40 Main Deck cards. Owned Fusion Monsters
+  go into a separate Fusion Deck up to their copy limits. The starter gets
+  a Flame Wingman with Polymerization. There is no manual Fusion Deck editor.
+- The catalog uses current card text in many places. Effect timing, errata,
+  alternate win conditions and some complex prompts remain unverified.
+  Unsupported choices can interrupt the duel and send you back to Build Deck.
+  The field updates directly between decisions and skips some classic animations.
+- Use this build for local testing. See the [porting notes](LEARNINGS.md)
+  for source pins and distribution considerations.
+
+## Tests
+
+After fetching dependencies, run the host suite without a disc.
+
+```sh
+make -C tcg2005 -f test_rules.mk -j4 test rules profile campaign-test
+```
+
+The [campaign tests](test_classic.cpp) exercise the C boundary, opening hand,
+inspection, a Fusion Summon, CPU decisions, invalid decks and four shuffled
+games against each opponent. See [rules tests](docs/rules-and-saves.md),
+[controller tests](docs/controller.md) and the
+[standalone test harness](docs/android.md) for additional diagnostics.
 
 For Android, set `ANDROID_NDK_HOME` to an installed NDK directory. The following uses NDK r29 and an example ARM64 emulator serial. The runner transfers the native duel, rules and profile tests into a fresh temporary directory on the specified emulator. It includes both script selections for comparison and removes the directory after the tests. It installs no APK.
 
@@ -44,15 +101,11 @@ make -C tcg2005 -j4 android
 tcg2005/test_android.sh emulator-5554
 ```
 
-## Implementation plan
+To run the [campaign replays](test_campaign_android.py), first build the campaign.
+Point `MEMORIES_DISC` at the US BIN. The test runs the translated game in a
+temporary emulator directory and checks both story branches, the chest
+and Star Chip rewards.
 
-| Milestone | How we will know it works | State |
-| --- | --- | --- |
-| Catalog and preview | Join passcodes to disc identities, apply the October list and import Normal Monsters through the existing mod loader. | Automated checks pass. Disc check pending. |
-| Native duel | Load the pool, reject illegal decks and exercise an optional trap across two turns on both platforms. | Passed on macOS ARM64 and an Android 14 ARM64 emulator. |
-| First interactive duel | Feed the two decks to a separate Free Duel mode. Show the current phase, hand, field and Graveyards. Let a player pick a summon, position, zone and trap response on a touchscreen. Reach a win or loss and return to the menu. | Passed in the standalone ARM64 app with both starters. |
-| Historical behavior | Test Tribute Summons, Fusion Deck and Polymerization, priority, damage timing, tokens, and pre-errata effects against 2005 evidence. Track exceptions by passcode. | Tribute, Fusion, Scapegoat and Brain Control pass. Priority, damage timing and other errata remain open. |
-| Collection and AI | Keep separate TCG deck and collection data. Make the CPU choose only actions offered by the engine using the information it may see. Test starter decks, rewards and save round trips before enabling campaign play. | Native profile and starter CPU pass. Profile UI, rewards and campaign testing remain open. |
-| Android integration | Exercise import, pause, resume, storage and low-memory recovery with a local disc. Review source and asset permissions before deciding what can be distributed. | Local pack recovery, pause, resume and rematch pass. Classic launcher integration, process recovery, retail verification and distribution review remain open. |
-
-The [native controller](docs/controller.md) owns each decision. The [Android board](docs/android.md) displays a filtered view and sends back one choice ID. It leaves the classic duel engine, disc picker and save files alone.
+```sh
+MEMORIES_DISC="/path/to/SLUS-01411.bin" python3 tcg2005/test_campaign_android.py emulator-5554
+```

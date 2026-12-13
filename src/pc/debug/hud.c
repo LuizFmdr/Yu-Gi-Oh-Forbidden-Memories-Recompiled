@@ -1,4 +1,7 @@
 #include "hud.h"
+#ifdef MEMORIES_TCG2005
+#include "pc/cards/tcg_duel.h"
+#endif
 #include "log.h"
 #include "recorder.h"
 #include "replay_remote.h"
@@ -282,6 +285,12 @@ void Hud_Draw(MenuCanvas *canvas)
     others = bounds; /* the statistics' */
     stats_box.x = bounds.x; stats_box.y = bounds.y; stats_box.w = bounds.w; stats_box.h = bounds.h;
     if (mods_drawn) cover_mods(mods_first.x, mods_first.y, mods_first.w, mods_first.h);
+#ifdef MEMORIES_TCG2005
+    if (TcgDuel_Signature()) {
+        TcgDuel_Draw(canvas, &x, &y, &w, &h);
+        cover(x, y, w, h);
+    } else
+#endif
     if (!(hidden & MEMORIES_HUD_FUSION_HELPER)) {
         FusionHelper_Draw(canvas, &x, &y, &w, &h);
         cover(x, y, w, h);
@@ -341,7 +350,13 @@ static unsigned stats_signature(void)
 unsigned Hud_OtherSignature(void)
 {
     unsigned hidden = Mods_HiddenHud();
-    return stats_signature() ^ SaveMenu_Signature() * 2654435761u ^ DeckMenu_Signature() * 40503u ^
+#ifdef MEMORIES_TCG2005
+    if (TcgDuel_Signature()) hidden |= MEMORIES_HUD_FUSION_HELPER;
+    return TcgDuel_Signature() ^
+#else
+    return
+#endif
+           stats_signature() ^ SaveMenu_Signature() * 2654435761u ^ DeckMenu_Signature() * 40503u ^
            (hidden & MEMORIES_HUD_FUSION_HELPER ? 0 : FusionHelper_Signature()) * 16777619u ^
            (hidden & MEMORIES_HUD_RANK ? 0 : RankMeter_Signature()) * 3266489917u ^ hidden * 2654435741u ^
            (hidden & MEMORIES_HUD_FREE_DUEL_PROGRESS ? 0 : FreeDuelProgress_Signature()) * 2654435789u ^

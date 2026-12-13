@@ -45,15 +45,17 @@ ChoiceId chooseCpu(const BoardView& view) {
         return best;
     };
 
-    // The starters' only trap clears both rows. Wait for a numerical advantage.
+    // Wait for an advantage before clearing the field with Torrential Tribute.
     if (auto pass = pick(Action::Pass)) {
         auto activate = pick(Action::Activate);
-        if (activate && monsterCount(opponent) > monsterCount(self)) return activate->id;
+        if (activate && (view.card(*activate->zone).code != 53582587 ||
+                         monsterCount(opponent) > monsterCount(self))) return activate->id;
         return pass->id;
     }
     for (auto action : {Action::Activate, Action::SpecialSummon, Action::SetSpellTrap,
                         Action::Summon, Action::Reposition, Action::Place, Action::Position,
-                        Action::Tribute, Action::Discard, Action::Target})
+                        Action::Finish, Action::Tribute, Action::Discard, Action::Target,
+                        Action::Material, Action::Yes, Action::No, Action::Option})
         if (auto choice = pick(action)) return choice->id;
 
     if (auto attack = pick(Action::Attack)) {

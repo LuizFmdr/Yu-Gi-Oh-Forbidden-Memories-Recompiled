@@ -325,9 +325,11 @@ def signer(apk, build_tools=None):
     fields = {}
     for line in output.splitlines():
         for key, label in (("dn", "certificate DN: "), ("sha256", "certificate SHA-256 digest: ")):
-            if line.startswith("Signer #") and label in line:
+            # Build Tools 37 uses "V3.0 Signer:" in place of "Signer #1:".
+            if re.match(r"^(?:Signer #\d+|V\d+(?:\.\d+)? Signer): " + re.escape(label), line):
                 fields.setdefault(key, []).append(line.split(label, 1)[1].strip())
-    if len(fields.get("dn", [])) != 1 or len(fields.get("sha256", [])) != 1:
+    count = re.search(r"^Number of signers: (\d+)$", output, re.M)
+    if (count and count.group(1) != "1") or len(fields.get("dn", [])) != 1 or len(fields.get("sha256", [])) != 1:
         sys.exit(f"{apk}: apksigner verify found {len(fields.get('sha256', []))} signers, not one:\n{output}")
     return {"dn": fields["dn"][0], "sha256": fields["sha256"][0].lower()}
 
@@ -505,6 +507,9 @@ def package(build, abi, library, game, assets):
         apk.write(os.path.join(work, "dex", "classes.dex"), "classes.dex")
         apk.write(library, f"lib/{abi}/libmain.so")
         apk.write(game, f"lib/{abi}/libgame.so")
+        if os.environ.get("MEMORIES_TCG2005") == "1":
+            for library_name in ("libtcgclassic.so", "libocgcore.so"):
+                apk.write(os.path.join(build, library_name), f"lib/{abi}/{library_name}")
         for name, path in sorted(assets.items()):
             apk.write(path, f"assets/{name}")
         apk.write(os.path.join(deps_lib, "libSDL3.so"), f"lib/{abi}/libSDL3.so")

@@ -45,7 +45,7 @@ def call(*args, quiet=False):
     return result.stdout
 
 
-def setup(build):
+def setup(build, *, wrappers=True):
     clang = os.path.join(build_android_deps.llvm_bin(), "clang")
     runner = os.path.join(build, "runner")
     # The base the build linked libgame.so at: its first LOAD segment.
@@ -65,6 +65,9 @@ def setup(build):
     sdl = os.path.join(build_android_deps.OUT, "arm64-v8a", "lib", "libSDL3.so")
     for local in (runner, os.path.join(build, "libgame.so"), sdl):
         call("push", local, f"{REMOTE}/")
+    if os.path.isfile(os.path.join(build, "libtcgclassic.so")):
+        for library in ("libtcgclassic.so", "libocgcore.so"):
+            call("push", os.path.join(build, library), f"{REMOTE}/")
     # The program directory's build id, which save states carry: without it
     # the runner saves states as build 0, and the app refuses them.
     if os.path.isfile(os.path.join(build, "buildid")):
@@ -84,6 +87,8 @@ def setup(build):
     if call("shell", f"ls {REMOTE}/game/disc.bin", quiet=True).strip() != f"{REMOTE}/game/disc.bin":
         call("push", disc, f"{REMOTE}/game/disc.bin")
     call("shell", f"chmod 755 {REMOTE}/runner")
+    if not wrappers:
+        return
     with open(os.path.join(build, "device.cmd"), "w") as handle:
         handle.write(f'@"{sys.executable}" "{os.path.abspath(__file__)}" run "{os.path.abspath(build)}" %*\n')
     with open(os.path.join(build, "device.sh"), "w", newline="\n") as handle:

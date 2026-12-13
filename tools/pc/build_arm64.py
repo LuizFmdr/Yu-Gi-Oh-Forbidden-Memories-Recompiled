@@ -807,6 +807,8 @@ def link_game(
             f"-L{dependencies / 'lib'}", "-lSDL3", str(dependencies / "lib/libfreetype.a"),
             str(dependencies / "lib/libpng16.a"), "-lz", "-lGLESv2", "-llog", "-landroid", "-lm", "-ldl",
         ]
+        if os.environ.get("MEMORIES_TCG2005") == "1":
+            command.extend([f"-L{build}", "-ltcgclassic"])
         (build / "link-command.json").write_text(json.dumps(command, indent=2) + "\n")
         status = run_logged(command, build / "logs/link.log")
         print("Link " + ("failed: " + str(build / "logs/link.log") if status
@@ -970,6 +972,8 @@ def main():
         "-Wno-int-conversion",
         "-Wno-implicit-function-declaration",
     ]
+    if ANDROID_BIN and os.environ.get("MEMORIES_TCG2005") == "1":
+        flags.append("-DMEMORIES_TCG2005")
     game_extra = ["-include", "src/pc/compat/pgxp_game.h"]
     if not args.optimize or args.instrument_softgpu:
         flags.append("-DMEMORIES_INSTRUMENT_SOFTGPU")

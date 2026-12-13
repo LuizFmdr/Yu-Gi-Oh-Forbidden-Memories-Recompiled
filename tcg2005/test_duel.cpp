@@ -101,6 +101,26 @@ void testProtocol() {
     reject({MSG_SELECT_POSITION, 0, 1, 0, 0, 0, 16}, "mask");
 }
 
+void testSearchAndFieldSpell(const Catalog& catalog, const char* scripts) {
+    constexpr uint32_t reinforcement = 32807846, umi = 22702055, release = 5758500;
+    auto deck = starterDeck({reinforcement, umi, release, 58932615, 84327329, 20721928, avian});
+    Controller game(catalog, scripts, deck, starterDeck({}), 20051231);
+    play(game, 0, Action::Activate, reinforcement);
+    play(game, 0, Action::Place);
+    check(find(game.view(0), Action::Target, avian) &&
+          game.view(1).players[0].search.empty(), "Search options were missing or leaked");
+    play(game, 0, Action::Target, avian);
+    check(find(game.view(0), Action::Summon, avian), "Warrior did not reach hand");
+    play(game, 0, Action::Activate, umi);
+    if (find(game.view(0), Action::Place)) play(game, 0, Action::Place);
+    check(game.view(1).players[0].fieldSpell.code == umi, "Missing Field Spell");
+    play(game, 0, Action::Activate, release);
+    play(game, 0, Action::Place);
+    play(game, 0, Action::Target, reinforcement);
+    check(game.view(1).players[0].banished.at(0).code == reinforcement, "Missing banished card");
+    std::cout << "Deck search, Field Spell and banished pile passed.\n";
+}
+
 void scenario(const Catalog& catalog, const char* scripts) {
     auto decks = starterDecks();
     Controller game(catalog, scripts, decks[0], decks[1], 20051231);
@@ -178,6 +198,25 @@ void testTributes(const Catalog& catalog, const char* scripts) {
         check(side.monsters[0].code == cyber && side.graveyard.at(0).code == avian,
               "Tribute summon failed");
     }
+}
+
+void testDoubleTribute(const Catalog& catalog, const char* scripts) {
+    constexpr uint32_t dragon = 89631139;
+    Controller game(catalog, scripts, starterDeck({dragon, avian, sparkman}), starterDeck({}), 19);
+    for (auto code : {avian, sparkman}) {
+        check(!find(game.view(0), Action::Summon, dragon), "Too few Tributes accepted");
+        play(game, 0, Action::Summon, code);
+        play(game, 0, Action::Place);
+        play(game, 0, Action::EndTurn);
+        play(game, 1, Action::EndTurn);
+        if (find(game.view(1), Action::Discard)) play(game, 1, Action::Discard);
+    }
+    play(game, 0, Action::Summon, dragon);
+    play(game, 0, Action::Tribute);
+    play(game, 0, Action::Place);
+    auto side = game.view(0).players[0];
+    check(side.graveyard.size() == 2 && side.monsters.front().code == dragon &&
+          !side.monsters[1].position, "Double Tribute failed");
 }
 
 void testPositions(const Catalog& catalog, const char* scripts) {
@@ -334,9 +373,11 @@ int main(int argc, char** argv) {
         testLimits(catalog);
         testInitializers(catalog, argv[2]);
         testProtocol();
+        testSearchAndFieldSpell(catalog, argv[2]);
         scenario(catalog, argv[2]);
         battle(catalog, argv[2]);
         testTributes(catalog, argv[2]);
+        testDoubleTribute(catalog, argv[2]);
         testPositions(catalog, argv[2]);
         testHiddenChoices(catalog, argv[2]);
         cpuMatch(catalog, argv[2], 20051231);
